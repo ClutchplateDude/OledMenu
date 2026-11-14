@@ -1,0 +1,16 @@
+{
+    "name": "OledMenu",
+    "version": "0.1.0",
+    "description": "Menu system for SSD1306 OLED displays: item types (action, toggle, numeric, string, list, submenu, label), a scrolling navigator with edit modes, and a declarative text-format menu parser.",
+    "keywords": ["menu", "oled", "ssd1306", "display", "ui", "lx200"],
+    "authors": [
+        {
+            "name": "Lutz Kretzschmar"
+        }
+    ],
+    "frameworks": ["arduino"],
+    "platforms": ["espressif32", "raspberrypi"],
+    "dependencies": {
+        "esp8266-oled-ssd1306": "https://github.com/ClutchplateDude/esp8266-oled-ssd1306#4.6.2"
+    }
+}

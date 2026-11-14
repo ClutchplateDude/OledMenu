@@ -1,0 +1,498 @@
+#include "MenuParser.hpp"
+#include <Arduino.h>
+#include "ActionMenuItem.hpp"
+#include "BooleanMenuItem.hpp"
+#include "NumericMenuItem.hpp"
+#include "StringMenuItem.hpp"
+#include "ListMenuItem.hpp"
+#include "LabelMenuItem.hpp"
+#include "SubmenuItem.hpp"
+#include <stdlib.h>
+#include <string.h>
+#include <ctype.h>
+
+#define MAX_LINE_LEN 96
+
+/* ----- MenuParser ----- */
+
+uint8_t MenuParser::countIndent(const char* line) {
+    uint8_t n = 0;
+    while (*line == ' ' || *line == '\t') {
+        n++;
+        line++;
+    }
+    return n;
+}
+
+bool MenuParser::parse(const char* def, IMenuBuilder* builder) {
+    if (def == nullptr || builder == nullptr) return false;
+
+    const char* p = def;
+    char lineBuf[MAX_LINE_LEN];
+    uint8_t indentStack[24];
+    uint8_t indentDepth = 0;
+    indentStack[0] = 0;
+
+    bool inSelect = false;
+
+    char stringBuffer[256];
+    size_t stringNext = 0;
+
+    bool seenMenu = false;
+    uint8_t prevIndent = 0;
+
+    while (*p) {
+        /* Read one line */
+        size_t i = 0;
+        while (*p && *p != '\n' && i < MAX_LINE_LEN - 1)
+            lineBuf[i++] = *p++;
+        lineBuf[i] = '\0';
+        if (*p == '\n') p++;
+
+        /* Trim trailing */
+        while (i > 0 && (lineBuf[i - 1] == '\r' || lineBuf[i - 1] == ' ' || lineBuf[i - 1] == '\t'))
+            lineBuf[--i] = '\0';
+
+        const char* line = lineBuf;
+        while (*line == ' ' || *line == '\t') line++;
+        if (*line == '#' || *line == '\0') continue;
+
+        uint8_t lineIndent = MenuParser::countIndent(lineBuf);
+
+        if (inSelect && strncmp(line, "Option", 6) != 0) {
+            builder->endSelect();
+            inSelect = false;
+        }
+        /* Close submenus until current line is at or below this level (sibling or parent indent) */
+        while (indentDepth > 0 && lineIndent <= indentStack[indentDepth]) {
+            builder->endSubmenu();
+            indentDepth--;
+        }
+
+        if (!seenMenu) {
+            if (strncmp(line, "Menu", 4) != 0 || (line[4] != ',' && line[4] != ' '))
+                return false;
+            seenMenu = true;
+        }
+
+        char typeBuf[16];
+        uint16_t id = 0;
+        char nameBuf[64];
+        uint8_t decimalPlaces = 2;
+
+        if (strncmp(line, "Menu", 4) == 0 && (line[4] == ',' || line[4] == ' ')) {
+            const char* args = line + 4;
+            while (*args == ' ' || *args == ',') args++;
+            /* id */
+            id = (uint16_t)atoi(args);
+            while (*args && *args != ',') args++;
+            while (*args == ' ' || *args == ',') args++;
+            if (*args != '"') return false;
+            args++;
+            size_t ni = 0;
+            while (*args && *args != '"' && ni < 63) {
+                if (*args == '\\' && *(args + 1) == '"') { args += 2; nameBuf[ni++] = '"'; continue; }
+                nameBuf[ni++] = *args++;
+            }
+            nameBuf[ni] = '\0';
+            if (*args != '"') return false;
+            builder->beginRootMenu(id, nameBuf);
+            prevIndent = lineIndent;
+            continue;
+        }
+
+        if (strncmp(line, "Submenu", 7) == 0 && (line[7] == ',' || line[7] == ' ')) {
+            const char* args = line + 7;
+            while (*args == ' ' || *args == ',') args++;
+            id = (uint16_t)atoi(args);
+            while (*args && *args != ',') args++;
+            while (*args == ' ' || *args == ',') args++;
+            if (*args != '"') return false;
+            args++;
+            size_t ni = 0;
+            while (*args && *args != '"' && ni < 63) {
+                if (*args == '\\' && *(args + 1) == '"') { args += 2; nameBuf[ni++] = '"'; continue; }
+                nameBuf[ni++] = *args++;
+            }
+            nameBuf[ni] = '\0';
+            if (*args != '"') return false;
+            if (lineIndent <= prevIndent && indentDepth > 0) {
+                while (indentDepth > 0 && indentStack[indentDepth] >= lineIndent)
+                    builder->endSubmenu(), indentDepth--;
+            }
+            builder->beginSubmenu(id, nameBuf);
+            indentStack[++indentDepth] = lineIndent;
+            prevIndent = lineIndent;
+            continue;
+        }
+
+        if (strncmp(line, "Action", 6) == 0 && (line[6] == ',' || line[6] == ' ')) {
+            if (inSelect) return false;
+            const char* args = line + 6;
+            while (*args == ' ' || *args == ',') args++;
+            id = (uint16_t)atoi(args);
+            while (*args && *args != ',') args++;
+            while (*args == ' ' || *args == ',') args++;
+            if (*args != '"') return false;
+            args++;
+            size_t ni = 0;
+            while (*args && *args != '"' && ni < 63) { nameBuf[ni++] = *args++; }
+            nameBuf[ni] = '\0';
+            builder->addAction(id, nameBuf);
+            prevIndent = lineIndent;
+            continue;
+        }
+
+        if (strncmp(line, "Toggle", 6) == 0 && (line[6] == ',' || line[6] == ' ')) {
+            if (inSelect) return false;
+            const char* args = line + 6;
+            while (*args == ' ' || *args == ',') args++;
+            id = (uint16_t)atoi(args);
+            while (*args && *args != ',') args++;
+            while (*args == ' ' || *args == ',') args++;
+            if (*args != '"') return false;
+            args++;
+            size_t ni = 0;
+            while (*args && *args != '"' && ni < 63) { nameBuf[ni++] = *args++; }
+            nameBuf[ni] = '\0';
+            builder->addToggle(id, nameBuf);
+            prevIndent = lineIndent;
+            continue;
+        }
+
+        if (strncmp(line, "Integer", 7) == 0 && (line[7] == ',' || line[7] == ' ')) {
+            if (inSelect) return false;
+            const char* args = line + 7;
+            while (*args == ' ' || *args == ',') args++;
+            id = (uint16_t)atoi(args);
+            while (*args && *args != ',') args++;
+            while (*args == ' ' || *args == ',') args++;
+            if (*args != '"') return false;
+            args++;
+            size_t ni = 0;
+            while (*args && *args != '"' && ni < 63) { nameBuf[ni++] = *args++; }
+            nameBuf[ni] = '\0';
+            builder->addInteger(id, nameBuf);
+            prevIndent = lineIndent;
+            continue;
+        }
+
+        if (strncmp(line, "Float", 5) == 0 && (line[5] == ',' || line[5] == ' ')) {
+            if (inSelect) return false;
+            const char* args = line + 5;
+            while (*args == ' ' || *args == ',') args++;
+            id = (uint16_t)atoi(args);
+            while (*args && *args != ',') args++;
+            while (*args == ' ' || *args == ',') args++;
+            if (*args != '"') return false;
+            args++;
+            size_t ni = 0;
+            while (*args && *args != '"' && ni < 63) { nameBuf[ni++] = *args++; }
+            nameBuf[ni] = '\0';
+            uint8_t dec = 2;
+            while (*args && *args != '"') args++;
+            if (*args == '"') args++;
+            while (*args == ' ' || *args == ',') args++;
+            if (*args >= '0' && *args <= '9') dec = (uint8_t)(*args - '0');
+            builder->addFloat(id, nameBuf, dec);
+            prevIndent = lineIndent;
+            continue;
+        }
+
+        if (strncmp(line, "Select", 6) == 0 && (line[6] == ',' || line[6] == ' ')) {
+            if (inSelect) return false;
+            const char* args = line + 6;
+            while (*args == ' ' || *args == ',') args++;
+            id = (uint16_t)atoi(args);
+            while (*args && *args != ',') args++;
+            while (*args == ' ' || *args == ',') args++;
+            if (*args != '"') return false;
+            args++;
+            size_t ni = 0;
+            while (*args && *args != '"' && ni < 63) { nameBuf[ni++] = *args++; }
+            nameBuf[ni] = '\0';
+            builder->beginSelect(id, nameBuf);
+            inSelect = true;
+            prevIndent = lineIndent;
+            continue;
+        }
+
+        if (strncmp(line, "Option", 6) == 0 && (line[6] == ',' || line[6] == ' ')) {
+            if (!inSelect) return false;
+            const char* args = line + 6;
+            while (*args == ' ' || *args == ',') args++;
+            if (*args != '"') return false;
+            args++;
+            size_t ni = 0;
+            while (*args && *args != '"' && ni < 63) { nameBuf[ni++] = *args++; }
+            nameBuf[ni] = '\0';
+            builder->addOption(nameBuf);
+            prevIndent = lineIndent;
+            continue;
+        }
+
+        if (strncmp(line, "TextUpper", 9) == 0 && (line[9] == ',' || line[9] == ' ')) {
+            if (inSelect) { builder->endSelect(); inSelect = false; }
+            const char* args = line + 9;
+            while (*args == ' ' || *args == ',') args++;
+            id = (uint16_t)atoi(args);
+            while (*args && *args != ',') args++;
+            while (*args == ' ' || *args == ',') args++;
+            if (*args != '"') return false;
+            args++;
+            size_t ni = 0;
+            while (*args && *args != '"' && ni < 63) { nameBuf[ni++] = *args++; }
+            nameBuf[ni] = '\0';
+            builder->addTextUpper(id, nameBuf);
+            prevIndent = lineIndent;
+            continue;
+        }
+
+        if (strncmp(line, "Text", 4) == 0 && (line[4] == ',' || line[4] == ' ')) {
+            if (inSelect) { builder->endSelect(); inSelect = false; }
+            const char* args = line + 4;
+            while (*args == ' ' || *args == ',') args++;
+            id = (uint16_t)atoi(args);
+            while (*args && *args != ',') args++;
+            while (*args == ' ' || *args == ',') args++;
+            if (*args != '"') return false;
+            args++;
+            size_t ni = 0;
+            while (*args && *args != '"' && ni < 63) { nameBuf[ni++] = *args++; }
+            nameBuf[ni] = '\0';
+            builder->addText(id, nameBuf);
+            prevIndent = lineIndent;
+            continue;
+        }
+
+        if (strncmp(line, "Label", 5) == 0 && (line[5] == ',' || line[5] == ' ')) {
+            if (inSelect) { builder->endSelect(); inSelect = false; }
+            const char* args = line + 5;
+            while (*args == ' ' || *args == ',') args++;
+            id = (uint16_t)atoi(args);
+            while (*args && *args != ',') args++;
+            while (*args == ' ' || *args == ',') args++;
+            if (*args != '"') return false;
+            args++;
+            size_t ni = 0;
+            while (*args && *args != '"' && ni < 63) { nameBuf[ni++] = *args++; }
+            nameBuf[ni] = '\0';
+            builder->addLabel(id, nameBuf);
+            prevIndent = lineIndent;
+            continue;
+        }
+    }
+
+    if (inSelect) builder->endSelect();
+    while (indentDepth > 0) builder->endSubmenu(), indentDepth--;
+    builder->endRootMenu();
+    return true;
+}
+
+// #if defined(ESP32) || defined(ESP8266) || defined(__AVR__)
+// bool MenuParser::parseFromProgmem(const char* defProgmem, IMenuBuilder* builder) {
+//     if (defProgmem == nullptr || builder == nullptr) return false;
+//     static char ramBuffer[1536];
+//     size_t i = 0;
+//     for (;;) {
+//         if (i >= sizeof(ramBuffer) - 1) return false;
+//         char c = (char)pgm_read_byte(defProgmem + i);
+//         ramBuffer[i] = c;
+//         if (c == '\0') break;
+//         i++;
+//     }
+//     return parse(ramBuffer, builder);
+// }
+// #endif
+
+/* ----- DefaultMenuBuilder ----- */
+
+DefaultMenuBuilder::DefaultMenuBuilder()
+    : _rootMenu(nullptr), _rootItems(nullptr), _hadError(false), _stringNext(0), _itemCount(0), _menuCount(0),
+      _stackDepth(0), _nextSubmenuRow(0), _currentCount(0), _currentCapacity(0), _inSelect(false), _selectOptionCount(0) {
+    _stringBuffer = (char*)malloc(STRING_BUFFER_SIZE);
+    if (_stringBuffer) _stringBuffer[0] = '\0';
+    for (uint8_t i = 0; i < MAX_ITEMS; i++) _itemPool[i] = nullptr;
+    for (uint8_t i = 0; i < MAX_MENUS; i++) _menuPool[i] = nullptr;
+    _currentItems = nullptr;
+}
+
+DefaultMenuBuilder::~DefaultMenuBuilder() {
+    if (_stringBuffer) free(_stringBuffer);
+    for (uint8_t i = 0; i < _itemCount; i++) {
+        if (_itemPool[i]) delete _itemPool[i];
+    }
+    for (uint8_t i = 0; i < _menuCount; i++) {
+        if (_menuPool[i]) delete _menuPool[i];
+    }
+}
+
+const char* DefaultMenuBuilder::copyString(const char* str) {
+    if (_stringBuffer == nullptr || str == nullptr) return "";
+    size_t len = strlen(str);
+    if (_stringNext + len + 1 > STRING_BUFFER_SIZE) return "";
+    char* dest = _stringBuffer + _stringNext;
+    strcpy(dest, str);
+    _stringNext += len + 1;
+    return dest;
+}
+
+void DefaultMenuBuilder::pushMenuContext(MenuItem** itemArray, uint8_t count, uint8_t capacity, uint16_t submenuId, const char* submenuName) {
+    if (_stackDepth >= MAX_MENUS) { _hadError = true; return; }
+    _stack[_stackDepth].items = itemArray;
+    _stack[_stackDepth].count = count;
+    _stack[_stackDepth].capacity = capacity;
+    _stack[_stackDepth].submenuId = submenuId;
+    _stack[_stackDepth].submenuName = submenuName;
+    _stackDepth++;
+}
+
+void DefaultMenuBuilder::popMenuContext() {
+    if (_stackDepth == 0) return;
+    _stackDepth--;
+}
+
+void DefaultMenuBuilder::addItemToCurrent(MenuItem* item) {
+    if (_hadError || item == nullptr) return;
+    if (_currentItems == nullptr || _currentCount >= _currentCapacity) { _hadError = true; return; }
+    if (_itemCount >= MAX_ITEMS) { _hadError = true; return; }
+    _itemPool[_itemCount++] = item;
+    _currentItems[_currentCount++] = item;
+    /* Do not update parent context count here; parent count is only updated in endSubmenu when we append the SubmenuItem. */
+}
+
+void DefaultMenuBuilder::beginRootMenu(uint16_t id, const char* title) {
+    (void)id;
+    (void)title;
+    _hadError = false;
+    _stringNext = 0;
+    _itemCount = 0;
+    _menuCount = 0;
+    _stackDepth = 0;
+    static MenuItem* rootItems[MAX_ITEMS];
+    _rootItems = rootItems;
+    _currentItems = rootItems;
+    _currentCount = 0;
+    _currentCapacity = MAX_ITEMS;
+    _rootMenu = nullptr;
+    _nextSubmenuRow = 0;
+}
+
+void DefaultMenuBuilder::endRootMenu() {
+    if (_currentItems == nullptr) { _hadError = true; return; }
+    if (_menuCount >= MAX_MENUS) { _hadError = true; return; }
+    _rootMenu = new Menu(_currentItems, _currentCount, nullptr, "Main Menu");
+    _menuPool[_menuCount++] = _rootMenu;
+    for (uint8_t i = 0; i < _currentCount; i++) {
+        Menu* child = _currentItems[i]->getChildMenu();
+        if (child != nullptr) child->setParent(_rootMenu);
+    }
+}
+
+void DefaultMenuBuilder::beginSubmenu(uint16_t id, const char* name) {
+    if (_inSelect) { _hadError = true; return; }
+    static MenuItem* submenuArrays[MAX_MENUS][MAX_ITEMS];
+    if (_stackDepth >= MAX_MENUS || _nextSubmenuRow >= MAX_MENUS) { _hadError = true; return; }
+    const char* nameCopy = copyString(name);
+    pushMenuContext(_currentItems, _currentCount, _currentCapacity, id, nameCopy);
+    /* Use monotonic row index so each submenu gets a distinct row (Settings=0, About=1, ...). */
+    MenuItem** subItems = submenuArrays[_nextSubmenuRow++];
+    memset(subItems, 0, sizeof(MenuItem*) * MAX_ITEMS);
+    _currentItems = subItems;
+    _currentCount = 0;
+    _currentCapacity = MAX_ITEMS;
+}
+
+void DefaultMenuBuilder::endSubmenu() {
+    if (_stackDepth < 1) { _hadError = true; return; }
+    MenuContext& cur = _stack[_stackDepth - 1];
+    if (_menuCount >= MAX_MENUS) { _hadError = true; return; }
+    uint8_t itemCount = (_currentCount <= MAX_ITEMS) ? _currentCount : MAX_ITEMS;
+    Menu* childMenu = new Menu(_currentItems, itemCount, nullptr, cur.submenuName ? cur.submenuName : "");
+    _menuPool[_menuCount++] = childMenu;
+    SubmenuItem* subItem = new SubmenuItem(cur.submenuId, cur.submenuName ? cur.submenuName : "", childMenu);
+    uint8_t parentCount = cur.count;
+    if (subItem) {
+        _itemPool[_itemCount++] = subItem;
+        cur.items[cur.count++] = subItem;
+        parentCount = cur.count;
+    }
+    popMenuContext();  /* already decrements _stackDepth */
+    if (_stackDepth > 0) {
+        _currentItems = _stack[_stackDepth - 1].items;
+        _currentCount = _stack[_stackDepth - 1].count;
+        _currentCapacity = _stack[_stackDepth - 1].capacity;
+    } else {
+        _currentItems = _rootItems;
+        _currentCount = parentCount;
+        _currentCapacity = MAX_ITEMS;
+    }
+}
+
+void DefaultMenuBuilder::addAction(uint16_t id, const char* name) {
+    if (_inSelect) { _hadError = true; return; }
+    const char* n = copyString(name);
+    ActionMenuItem* item = new ActionMenuItem(id, n);
+    addItemToCurrent(item);
+}
+
+void DefaultMenuBuilder::addToggle(uint16_t id, const char* name) {
+    if (_inSelect) { _hadError = true; return; }
+    const char* n = copyString(name);
+    BooleanMenuItem* item = new BooleanMenuItem(id, n);
+    addItemToCurrent(item);
+}
+
+void DefaultMenuBuilder::addInteger(uint16_t id, const char* name) {
+    if (_inSelect) { _hadError = true; return; }
+    const char* n = copyString(name);
+    NumericMenuItem* item = new NumericMenuItem(id, n);
+    addItemToCurrent(item);
+}
+
+void DefaultMenuBuilder::addFloat(uint16_t id, const char* name, uint8_t decimalPlaces) {
+    if (_inSelect) { _hadError = true; return; }
+    const char* n = copyString(name);
+    NumericMenuItem* item = new NumericMenuItem(id, n, decimalPlaces);
+    addItemToCurrent(item);
+}
+
+void DefaultMenuBuilder::beginSelect(uint16_t id, const char* name) {
+    _inSelect = true;
+    _selectId = id;
+    _selectName = copyString(name);
+    _selectOptionCount = 0;
+}
+
+void DefaultMenuBuilder::addOption(const char* text) {
+    if (!_inSelect || _selectOptionCount >= MAX_OPTIONS_PER_SELECT) { _hadError = true; return; }
+    _selectOptionPtrs[_selectOptionCount++] = copyString(text);
+}
+
+void DefaultMenuBuilder::endSelect() {
+    if (!_inSelect) { _hadError = true; return; }
+    ListMenuItem* item = new ListMenuItem(_selectId, _selectName, _selectOptionPtrs, _selectOptionCount);
+    addItemToCurrent(item);
+    _inSelect = false;
+}
+
+void DefaultMenuBuilder::addText(uint16_t id, const char* name) {
+    if (_inSelect) { _hadError = true; return; }
+    const char* n = copyString(name);
+    StringMenuItem* item = new StringMenuItem(id, n, false);
+    addItemToCurrent(item);
+}
+
+void DefaultMenuBuilder::addTextUpper(uint16_t id, const char* name) {
+    if (_inSelect) { _hadError = true; return; }
+    const char* n = copyString(name);
+    StringMenuItem* item = new StringMenuItem(id, n, true);
+    addItemToCurrent(item);
+}
+
+void DefaultMenuBuilder::addLabel(uint16_t id, const char* text) {
+    if (_inSelect) { _hadError = true; return; }
+    const char* n = copyString(text);
+    LabelMenuItem* item = new LabelMenuItem(id, n);
+    addItemToCurrent(item);
+}
