@@ -68,3 +68,28 @@ lib_deps = symlink://../OledMenu
 
 Dependency: the OLED driver above is pulled in automatically via
 `library.json`.
+
+## Simulator (`sim/`)
+
+Iterate on menu content and behaviour on the PC — no hardware, no flashing.
+The simulator runs the real menu stack and the real OLEDDisplay drawing
+core (fonts, layout, framebuffer), rendering the 128x64 screen as in-place
+terminal text-art. Edit `sim/menu.txt` (same grammar as a firmware
+`MENU_DEF`), then press `r` in the simulator to reload it.
+
+```
+pio run -d sim && sim/.pio/build/native/program.exe
+```
+
+Keys: `u`/`d` (or arrows) navigate, `j` hold SELECT, `k` release, `s`/Enter
+short click, `r` reload the menu file, `q` quit. Long-press works for real:
+press `j`, wait >750 ms, press `k`. Needs a terminal of at least 130x33
+cells (in-place updates never scroll past the frame).
+
+Headless (snapshots/CI): `program.exe --script="ds.x" --dump=frame.txt
+menu.txt` — script keys: `u`/`d` pulses, `s` press-select, `x` release,
+`.` ~100 ms, `q` quit.
+
+Note: the sim compiles the library sources directly (`-I../src` via
+`OledMenuSources.cpp`) because a PlatformIO project cannot lib_deps-symlink
+the repository that contains it.

@@ -9,7 +9,6 @@
         }
     ],
     "frameworks": ["arduino"],
-    "platforms": ["espressif32", "raspberrypi"],
     "dependencies": {
         "esp8266-oled-ssd1306": "https://github.com/ClutchplateDude/esp8266-oled-ssd1306#4.6.2"
     }
