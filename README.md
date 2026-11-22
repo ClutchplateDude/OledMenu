@@ -21,6 +21,11 @@ implementation.
     declarative text definition (grammar in `docs/menu-format.md`).
   - `InputDevice` (abstract) with `RotaryEncoderInput` and `MockInputDevice`
     (drive the menu from the serial monitor — used by the example and tests).
+  - Select items (`ListMenuItem`) take over the content area while choosing:
+    one option per line with a `>` marker, scroll-while-centred (the marker
+    walks to the middle row, the list scrolls, then the marker walks on once
+    the first/last option is pinned). Short click confirms, long press
+    cancels.
 - **`src/Display/`** — `InfoDisplayRender`, the drawing surface the menu
   renders through (fonts and icons included).
 - **`src/libs/MappedDict/`** — small flash-dictionary helper used by the icon
@@ -88,7 +93,8 @@ cells (in-place updates never scroll past the frame).
 
 Headless (snapshots/CI): `program.exe --script="ds.x" --dump=frame.txt
 menu.txt` — script keys: `u`/`d` pulses, `s` press-select, `x` release,
-`.` ~100 ms, `q` quit.
+`.` ~100 ms, `q` quit. Add `--ascii` for a readable `#`/`.` dump (one char
+per pixel) instead of half blocks — the best way to debug glyph-level issues.
 
 Note: the sim compiles the library sources directly (`-I../src` via
 `OledMenuSources.cpp`) because a PlatformIO project cannot lib_deps-symlink

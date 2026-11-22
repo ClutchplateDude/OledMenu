@@ -72,6 +72,13 @@ void MenuNavigator::render() {
         contentY = 10;  // Start content below title
     }
 
+    // An item being edited may take over the content area (e.g. the option
+    // list of a Select item) instead of showing the menu rows.
+    if (_isInEditMode && _activeItem != nullptr
+        && _activeItem->renderExclusive(_display, 1, contentY, ITEMS_PER_SCREEN)) {
+        return;
+    }
+
     // Display count: real items + virtual RETURN for submenus
     uint8_t totalItems = _currentMenu->getItemCount();
     if (_currentMenu->isSubmenu()) {

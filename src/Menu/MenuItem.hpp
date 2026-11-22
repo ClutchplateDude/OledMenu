@@ -98,6 +98,27 @@ public:
     virtual void setValueString(const char* valueStr);
 
     /**
+     * Take over the menu's content area while this item is being edited.
+     *
+     * Called by MenuNavigator::render() in edit mode, before the menu rows
+     * would be drawn. The title and separator stay; the item draws its own
+     * content in the area below them.
+     *
+     * @param display Display interface to draw on
+     * @param x Left edge of the content area (same left edge menu rows use)
+     * @param contentY Top of the content area (below the title separator)
+     * @param rows Number of item rows that fit in the content area
+     * @return true if the item drew the content area (menu rows are then
+     *         skipped), false to keep drawing the normal menu rows.
+     *
+     * Default: false (the item keeps its inline edit display).
+     */
+    virtual bool renderExclusive(InfoDisplayRender* display, uint8_t x, uint8_t contentY, uint8_t rows) {
+        (void) display; (void) x; (void) contentY; (void) rows;
+        return false;
+    }
+
+    /**
      * Get child menu (for SubmenuItem only)
      *
      * @return Child menu pointer, or nullptr for non-submenu items
