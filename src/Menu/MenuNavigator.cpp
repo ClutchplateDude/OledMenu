@@ -26,8 +26,13 @@ bool MenuNavigator::update() {
     if (_isInEditMode && _activeItem != nullptr) {
         // Route input to active item for editing
         InputResult result = _activeItem->handleInput(_inputDevice);
-        
-        if (result == CONFIRMED || result == CANCELLED) {
+
+        if (result == CONSUMED) {
+            // The item changed visible state (digit, cursor, selection) -
+            // the display must refresh while editing, not only on exit.
+            needsRedraw = true;
+        }
+        else if (result == CONFIRMED || result == CANCELLED) {
             // Exit edit mode
             _isInEditMode = false;
             _activeItem = nullptr;
