@@ -60,9 +60,27 @@ void ListMenuItem::render(InfoDisplayRender* display, uint8_t x, uint8_t y, bool
     if (valueStr == nullptr) {
         valueStr = "";
     }
+    char trimmedValue[64];  // holds the value when it has to be shortened to fit the row
     const uint8_t rowHeight = 9;
     const int charW = 6;
-    const int valueLen = (int)strlen(valueStr);
+    // Trim the value at its end so that the name (drawn at x + 1), one blank
+    // column and the value all fit inside the row. Without this, a long
+    // name + option pair overlapped and corrupted the row.
+    const int nameRight = x + 1 + (int) strlen(name) * charW;
+    int maxValueChars = (x + width - nameRight - charW) / charW;
+    if (maxValueChars < 0) {
+        maxValueChars = 0;
+    }
+    if (maxValueChars > (int) sizeof(trimmedValue) - 1) {
+        maxValueChars = (int) sizeof(trimmedValue) - 1;
+    }
+    int valueLen = (int) strlen(valueStr);
+    if (valueLen > maxValueChars) {
+        memcpy(trimmedValue, valueStr, maxValueChars);
+        trimmedValue[maxValueChars] = '\0';
+        valueStr = trimmedValue;
+        valueLen = maxValueChars;
+    }
     const int valueWidth = valueLen * charW;
     const int valueX = x + width - valueWidth;
 
@@ -71,11 +89,15 @@ void ListMenuItem::render(InfoDisplayRender* display, uint8_t x, uint8_t y, bool
         display->getDisplayDevice()->fillRect(x, y, width, rowHeight);
         display->getDisplayDevice()->setColor(INVERSE);
         display->drawString(x + 1, y + 1, name);
-        display->drawString(valueX, y + 1, valueStr);
+        if (valueLen > 0) {
+            display->drawString(valueX, y + 1, valueStr);
+        }
         display->getDisplayDevice()->setColor(WHITE);
     } else {
         display->drawString(x + 1, y + 1, name);
-        display->drawString(valueX, y + 1, valueStr);
+        if (valueLen > 0) {
+            display->drawString(valueX, y + 1, valueStr);
+        }
     }
 }
 
@@ -84,8 +106,19 @@ bool ListMenuItem::renderExclusive(InfoDisplayRender* display, uint8_t x, uint8_
         return false;
     }
     const uint8_t rowHeight = 9;
+    const int charW = 6;
     const uint8_t top = listWindowTop(_tempIndex, _optionCount, rows);
-    char line[48];
+    // Marker + option must fit on one line: trim the option at its end.
+    const int displayWidth = (int) display->getDisplayDevice()->getWidth();
+    int maxOptionChars = (displayWidth - x) / charW - 1;
+    if (maxOptionChars < 0) {
+        maxOptionChars = 0;
+    }
+    char line[64];
+    const int lineCap = (int) sizeof(line) - 1;
+    if (maxOptionChars > lineCap - 1) {
+        maxOptionChars = lineCap - 1;
+    }
     for (uint8_t row = 0; row < rows; row++) {
         const uint8_t idx = top + row;
         if (idx >= _optionCount) {
@@ -93,7 +126,13 @@ bool ListMenuItem::renderExclusive(InfoDisplayRender* display, uint8_t x, uint8_
         }
         const char* option = _options[idx] != nullptr ? _options[idx] : "";
         // One-space indent; the marker takes the place of the indent.
-        snprintf(line, sizeof(line), "%c%s", (idx == _tempIndex) ? '>' : ' ', option);
+        line[0] = (idx == _tempIndex) ? '>' : ' ';
+        int len = (int) strlen(option);
+        if (len > maxOptionChars) {
+            len = maxOptionChars;
+        }
+        memcpy(line + 1, option, len);
+        line[1 + len] = '\0';
         display->drawString(x, contentY + row * rowHeight, line);
     }
     return true;
