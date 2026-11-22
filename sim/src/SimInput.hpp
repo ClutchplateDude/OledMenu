@@ -41,6 +41,7 @@ private:
 // Scripted input for headless runs (--script):
 //   u, d   pulse   s press-select   x release-select
 //   .      wait ~100 ms             q quit
+//   R      reload the menu definition file
 // Characters are consumed every ~60 ms (a '.' adds ~40 ms more).
 class ScriptedInput : public InputDevice
 {
@@ -59,6 +60,7 @@ public:
 
     bool done() const { return _done; }
     bool wantsQuit() const { return _quit; }
+    bool wantsReload() { bool r = _reload; _reload = false; return r; }
 
 private:
     const char* _script;
@@ -70,4 +72,5 @@ private:
     uint32_t _selectPressStart = 0;
     bool _done = false;
     bool _quit = false;
+    bool _reload = false;
 };

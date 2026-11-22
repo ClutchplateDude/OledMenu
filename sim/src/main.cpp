@@ -4,8 +4,10 @@
 //
 // Usage:
 //   program.exe [menufile]                      interactive
-//   program.exe --script=SEQ [--dump=file] [menufile]
-//     SEQ: u/d pulses, s press-select, x release-select, '.' ~100ms, q quit
+//   program.exe --script=SEQ [--dump=file] [--ascii] [menufile]
+//     SEQ: u/d pulses, s press-select, x release-select, '.' ~100ms,
+//          R reload the menu file, q quit
+//   program.exe --tree [menufile]               print the parsed menu tree
 //
 // Interactive keys: u/d navigate, j hold SELECT, k release, s/Enter short
 // click, r reload the menu file, q quit. The terminal needs >= 130 columns
@@ -64,6 +66,28 @@ static MenuNavigator* buildNavigator(const char* def, InputDevice* input, SimDis
     return nav;
 }
 
+// Prints the parsed menu tree as text (--tree): the quickest way to see
+// where the parser actually put each item.
+static void printTree(Menu* menu, int depth)
+{
+    for (uint8_t i = 0; i < menu->getItemCount(); i++)
+    {
+        MenuItem* item = menu->getItem(i);
+        if (item == nullptr)
+        {
+            continue;
+        }
+        char value[64] = {0};
+        item->getValueString(value, sizeof(value));
+        printf("%*s%s  (id %u)%s%s\n", depth * 2, "", item->getName(), item->getId(),
+               value[0] ? " = " : "", value[0] ? value : "");
+        if (item->getChildMenu() != nullptr)
+        {
+            printTree(item->getChildMenu(), depth + 1);
+        }
+    }
+}
+
 static bool readFile(const char* path, char* out, size_t outSize)
 {
     FILE* f = fopen(path, "rb");
@@ -77,12 +101,37 @@ static bool readFile(const char* path, char* out, size_t outSize)
     return n > 0;
 }
 
+// Re-reads the menu file and rebuilds the navigator from what is on disk
+// now, then renders once. On any failure (unreadable file, parse error)
+// the previous navigator is kept.
+static MenuNavigator* reloadNavigator(MenuNavigator* current, char* def, size_t defSize,
+                                      const char* menuFile, InputDevice* input, SimDisplay* display)
+{
+    if (!readFile(menuFile, def, defSize))
+    {
+        Serial.println(String("reload failed: cannot read ") + menuFile);
+        return current;
+    }
+    MenuNavigator* fresh = buildNavigator(def, input, display);
+    if (fresh == nullptr)
+    {
+        Serial.println("reload failed: parse error, keeping the previous menu");
+        return current;
+    }
+    Serial.println("menu reloaded");
+    display->clear();
+    fresh->render();
+    display->display();
+    return fresh;
+}
+
 int main(int argc, char** argv)
 {
     const char* script = nullptr;
     const char* dump   = nullptr;
     const char* menuFile = "menu.txt";
     bool ascii = false;  // --ascii: readable '#'/'.' dump instead of half blocks
+    bool tree  = false;  // --tree: print the parsed menu tree and exit
     char def[8192];
 
     for (int i = 1; i < argc; i++)
@@ -90,6 +139,7 @@ int main(int argc, char** argv)
         if (strncmp(argv[i], "--script=", 9) == 0)      script   = argv[i] + 9;
         else if (strncmp(argv[i], "--dump=", 7) == 0)   dump     = argv[i] + 7;
         else if (strcmp(argv[i], "--ascii") == 0)       ascii    = true;
+        else if (strcmp(argv[i], "--tree") == 0)        tree     = true;
         else                                            menuFile = argv[i];
     }
 
@@ -97,6 +147,18 @@ int main(int argc, char** argv)
     {
         Serial.println(String("no menu file (") + menuFile + "), using fallback");
         strcpy(def, FALLBACK_DEF);
+    }
+
+    if (tree)
+    {
+        DefaultMenuBuilder builder;
+        if (!MenuParser::parse(def, &builder) || builder.hadError() || builder.getRootMenu() == nullptr)
+        {
+            printf("menu parse failed\n");
+            return 1;
+        }
+        printTree(builder.getRootMenu(), 0);
+        return 0;
     }
 
     SimOLED oled(onFrame);
@@ -122,12 +184,7 @@ int main(int argc, char** argv)
             }
             if (input.wantsReload())
             {
-                MenuNavigator* fresh = buildNavigator(def, &input, &display);
-                if (fresh != nullptr)
-                {
-                    nav = fresh;
-                    Serial.println("menu reloaded");
-                }
+                nav = reloadNavigator(nav, def, sizeof(def), menuFile, &input, &display);
             }
             if (nav != nullptr && nav->update())
             {
@@ -157,6 +214,10 @@ int main(int argc, char** argv)
         while (!input.done() && !input.wantsQuit())
         {
             input.realTimeUpdate();
+            if (input.wantsReload())
+            {
+                nav = reloadNavigator(nav, def, sizeof(def), menuFile, &input, &display);
+            }
             if (nav->update())
             {
                 display.clear();

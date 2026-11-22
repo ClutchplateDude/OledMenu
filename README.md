@@ -99,6 +99,14 @@ menu.txt` — script keys: `u`/`d` pulses, `s` press-select, `x` release,
 `.` ~100 ms, `q` quit. Add `--ascii` for a readable `#`/`.` dump (one char
 per pixel) instead of half blocks — the best way to debug glyph-level issues.
 
+`program.exe --tree menu.txt` prints the parsed menu tree as text: the
+fastest way to see where the parser put each item. Indentation in a menu
+file is counted in characters (a tab counts as 1), so a line indented
+with a tab among space-indented siblings ends its submenu early and the
+items after it land in the parent menu. `python sim/tools/frame_ocr.py
+<ascii-dump> src/Display/fonts128x64.h` reads an `--ascii` dump back as
+text. Script key `R` requests a reload.
+
 Note: the sim compiles the library sources directly (`-I../src` via
 `OledMenuSources.cpp`) because a PlatformIO project cannot lib_deps-symlink
 the repository that contains it.

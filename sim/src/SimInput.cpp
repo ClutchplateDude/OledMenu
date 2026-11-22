@@ -118,6 +118,7 @@ void ScriptedInput::realTimeUpdate()
             break;
         case 'x': _selectHeld = false; break;
         case '.': wait = 100; break;
+        case 'R': _reload = true; break;
         case 'q': _quit = true; _done = true; return;
         default: break;
     }
