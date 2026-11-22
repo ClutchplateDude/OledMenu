@@ -128,6 +128,7 @@ private:
 
     Menu* _rootMenu;
     MenuItem** _rootItems;
+    const char* _rootTitle;  // title given on the Menu line (copied into the string buffer)
     bool _hadError;
     char* _stringBuffer;
     size_t _stringNext;

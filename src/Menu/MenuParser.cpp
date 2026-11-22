@@ -337,7 +337,7 @@ bool MenuParser::parse(const char* def, IMenuBuilder* builder) {
 /* ----- DefaultMenuBuilder ----- */
 
 DefaultMenuBuilder::DefaultMenuBuilder()
-    : _rootMenu(nullptr), _rootItems(nullptr), _hadError(false), _stringNext(0), _itemCount(0), _menuCount(0),
+    : _rootMenu(nullptr), _rootItems(nullptr), _rootTitle(nullptr), _hadError(false), _stringNext(0), _itemCount(0), _menuCount(0),
       _stackDepth(0), _nextSubmenuRow(0), _currentCount(0), _currentCapacity(0), _inSelect(false),
       _selectArrayCount(0), _selectOptionCount(0) {
     _stringBuffer = (char*)malloc(STRING_BUFFER_SIZE);
@@ -397,12 +397,12 @@ void DefaultMenuBuilder::addItemToCurrent(MenuItem* item) {
 
 void DefaultMenuBuilder::beginRootMenu(uint16_t id, const char* title) {
     (void)id;
-    (void)title;
     _hadError = false;
     _stringNext = 0;
     _itemCount = 0;
     _menuCount = 0;
     _stackDepth = 0;
+    _rootTitle = copyString(title);  // copied after the string buffer is reset
     static MenuItem* rootItems[MAX_ITEMS];
     _rootItems = rootItems;
     _currentItems = rootItems;
@@ -415,7 +415,8 @@ void DefaultMenuBuilder::beginRootMenu(uint16_t id, const char* title) {
 void DefaultMenuBuilder::endRootMenu() {
     if (_currentItems == nullptr) { _hadError = true; return; }
     if (_menuCount >= MAX_MENUS) { _hadError = true; return; }
-    _rootMenu = new Menu(_currentItems, _currentCount, nullptr, "Main Menu");
+    const char* title = (_rootTitle != nullptr && _rootTitle[0] != '\0') ? _rootTitle : "Main Menu";
+    _rootMenu = new Menu(_currentItems, _currentCount, nullptr, title);
     _menuPool[_menuCount++] = _rootMenu;
     for (uint8_t i = 0; i < _currentCount; i++) {
         Menu* child = _currentItems[i]->getChildMenu();
