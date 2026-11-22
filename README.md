@@ -24,8 +24,9 @@ implementation.
   - Select items (`ListMenuItem`) take over the content area while choosing:
     one option per line with a `>` marker, scroll-while-centred (the marker
     walks to the middle row, the list scrolls, then the marker walks on once
-    the first/last option is pinned). Short click confirms, long press
-    cancels.
+    the first/last option is pinned). UP/DOWN wrap around at the ends
+    (wrapping jumps to the top or bottom of the list). Short click
+    confirms, long press cancels.
 - **`src/Display/`** — `InfoDisplayRender`, the drawing surface the menu
   renders through (fonts and icons included).
 - **`src/libs/MappedDict/`** — small flash-dictionary helper used by the icon

@@ -40,10 +40,13 @@ inline uint8_t listWindowTop(uint8_t selected, uint8_t count, uint8_t rows) {
  * Not editing: displays name left-aligned and current option right-aligned.
  * While selecting, takes over the menu's content area with one option per
  * line (indented one space, '>' marking the selection) and scroll-while-
- * centered behaviour (see listWindowTop). UP/DOWN move the selection
- * (clamped at the ends). A short SELECT click confirms the highlighted
- * option and invokes the Menu callback with this item's id; a long SELECT
- * press (>= LONG_PRESS_THRESHOLD_MS) cancels without changing the value.
+ * centered behaviour (see listWindowTop). UP/DOWN move the selection and
+ * wrap around at the ends: wrapping down to the first option shows the top
+ * of the list with the marker on the first line; wrapping up to the last
+ * option shows the bottom of the list with the marker on the last line.
+ * A short SELECT click confirms the highlighted option and invokes the
+ * Menu callback with this item's id; a long SELECT press
+ * (>= LONG_PRESS_THRESHOLD_MS) cancels without changing the value.
  */
 class ListMenuItem : public MenuItem {
 private:

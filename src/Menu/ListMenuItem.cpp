@@ -149,15 +149,16 @@ InputResult ListMenuItem::handleInput(InputDevice* input) {
         return CONSUMED;
     }
     if (input->isDownPressed()) {
-        if (_tempIndex < _optionCount - 1) {
-            _tempIndex++;
-        }
+        // Wrap at the ends: the scroll window follows (see listWindowTop), so
+        // wrapping down to the first option shows the top of the list with
+        // the marker on the first line.
+        _tempIndex = (_tempIndex + 1 >= _optionCount) ? 0 : (uint8_t) (_tempIndex + 1);
         return CONSUMED;
     }
     if (input->isUpPressed()) {
-        if (_tempIndex > 0) {
-            _tempIndex--;
-        }
+        // Wrapping up to the last option shows the bottom of the list with
+        // the marker on the last line.
+        _tempIndex = (_tempIndex == 0) ? (uint8_t) (_optionCount - 1) : (uint8_t) (_tempIndex - 1);
         return CONSUMED;
     }
     if (input->isSelectPressed()) {
