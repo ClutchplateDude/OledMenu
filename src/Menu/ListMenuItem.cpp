@@ -1,9 +1,9 @@
 #include "ListMenuItem.hpp"
 #include "../Display/InfoDisplayRender.hpp"
 #include "Menu.hpp"
+#include "RowLayout.hpp"
 #include <string.h>
 #include <stdlib.h>
-#include <stdio.h>
 
 ListMenuItem::ListMenuItem(uint16_t id, const char* name, const char* const* options,
                            uint8_t optionCount)
@@ -60,29 +60,22 @@ void ListMenuItem::render(InfoDisplayRender* display, uint8_t x, uint8_t y, bool
     if (valueStr == nullptr) {
         valueStr = "";
     }
-    char trimmedValue[64];  // holds the value when it has to be shortened to fit the row
     const uint8_t rowHeight = 9;
-    const int charW = 6;
-    // Trim the value at its end so that the name (drawn at x + 1), one blank
-    // column and the value all fit inside the row. Without this, a long
-    // name + option pair overlapped and corrupted the row.
-    const int nameRight = x + 1 + (int) strlen(name) * charW;
-    int maxValueChars = (x + width - nameRight - charW) / charW;
-    if (maxValueChars < 0) {
-        maxValueChars = 0;
+    const int valueRight = rowValueRight(x, width);
+
+    // The option, shortened at its end until it fits: the name is drawn at
+    // x + 1 and its advance ends with a blank column, which serves as the
+    // gap before the value. Without this a long name + option pair
+    // overlapped and corrupted the row.
+    char value[64];
+    strncpy(value, valueStr, sizeof(value) - 1);
+    value[sizeof(value) - 1] = '\0';
+    const int available = valueRight - (x + 1 + (int) display->getStringWidth(name));
+    int valueLen = (int) strlen(value);
+    while (valueLen > 0 && (int) display->getStringWidth(value) > available) {
+        value[--valueLen] = '\0';
     }
-    if (maxValueChars > (int) sizeof(trimmedValue) - 1) {
-        maxValueChars = (int) sizeof(trimmedValue) - 1;
-    }
-    int valueLen = (int) strlen(valueStr);
-    if (valueLen > maxValueChars) {
-        memcpy(trimmedValue, valueStr, maxValueChars);
-        trimmedValue[maxValueChars] = '\0';
-        valueStr = trimmedValue;
-        valueLen = maxValueChars;
-    }
-    const int valueWidth = valueLen * charW;
-    const int valueX = x + width - valueWidth;
+    const int valueX = rightAlignedStart(display, valueRight, value);
 
     if (inverse) {
         display->getDisplayDevice()->setColor(WHITE);
@@ -90,13 +83,13 @@ void ListMenuItem::render(InfoDisplayRender* display, uint8_t x, uint8_t y, bool
         display->getDisplayDevice()->setColor(INVERSE);
         display->drawString(x + 1, y + 1, name);
         if (valueLen > 0) {
-            display->drawString(valueX, y + 1, valueStr);
+            display->drawString(valueX, y + 1, value);
         }
         display->getDisplayDevice()->setColor(WHITE);
     } else {
         display->drawString(x + 1, y + 1, name);
         if (valueLen > 0) {
-            display->drawString(valueX, y + 1, valueStr);
+            display->drawString(valueX, y + 1, value);
         }
     }
 }
@@ -106,19 +99,11 @@ bool ListMenuItem::renderExclusive(InfoDisplayRender* display, uint8_t x, uint8_
         return false;
     }
     const uint8_t rowHeight = 9;
-    const int charW = 6;
     const uint8_t top = listWindowTop(_tempIndex, _optionCount, rows);
-    // Marker + option must fit on one line: trim the option at its end.
-    const int displayWidth = (int) display->getDisplayDevice()->getWidth();
-    int maxOptionChars = (displayWidth - x) / charW - 1;
-    if (maxOptionChars < 0) {
-        maxOptionChars = 0;
-    }
+    // Marker + option must fit on one line, ending one column inside the
+    // display edge: trim the option at its end until it does.
+    const int lineRight = (int) display->getDisplayDevice()->getWidth() - 1;
     char line[64];
-    const int lineCap = (int) sizeof(line) - 1;
-    if (maxOptionChars > lineCap - 1) {
-        maxOptionChars = lineCap - 1;
-    }
     for (uint8_t row = 0; row < rows; row++) {
         const uint8_t idx = top + row;
         if (idx >= _optionCount) {
@@ -127,12 +112,12 @@ bool ListMenuItem::renderExclusive(InfoDisplayRender* display, uint8_t x, uint8_
         const char* option = _options[idx] != nullptr ? _options[idx] : "";
         // One-space indent; the marker takes the place of the indent.
         line[0] = (idx == _tempIndex) ? '>' : ' ';
-        int len = (int) strlen(option);
-        if (len > maxOptionChars) {
-            len = maxOptionChars;
+        strncpy(line + 1, option, sizeof(line) - 2);
+        line[sizeof(line) - 1] = '\0';
+        int len = (int) strlen(line);
+        while (len > 1 && (int) display->getStringWidth(line) > lineRight - x) {
+            line[--len] = '\0';
         }
-        memcpy(line + 1, option, len);
-        line[1 + len] = '\0';
         display->drawString(x, contentY + row * rowHeight, line);
     }
     return true;

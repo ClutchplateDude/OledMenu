@@ -1,6 +1,7 @@
 #include "NumericMenuItem.hpp"
 #include "../Display/InfoDisplayRender.hpp"
 #include "Menu.hpp"
+#include "RowLayout.hpp"
 #include <Arduino.h>
 #include <stdlib.h>
 
@@ -185,7 +186,7 @@ InputResult NumericMenuItem::handleInput(InputDevice* input) {
 void NumericMenuItem::render(InfoDisplayRender* display, uint8_t x, uint8_t y, bool inverse, int width) {
     if (display == nullptr) return;
     const uint8_t rowHeight = 9;
-    const int rowRight = x + width;
+    const int rowRight = rowValueRight(x, width);
     const char* valueStr = _isEditing ? _editBuffer : "";
     char buf[EDIT_BUFFER_SIZE];
     if (!_isEditing) {
@@ -194,8 +195,11 @@ void NumericMenuItem::render(InfoDisplayRender* display, uint8_t x, uint8_t y, b
     }
     const uint8_t valueLen = (uint8_t)strlen(valueStr);
     const int charW = 6;
-    const int valueWidth = valueLen * charW;
-    const int valueStartX = rowRight - valueWidth;
+    // Editing draws fixed-width digit cells (one per cursor position); the
+    // plain value is right-aligned with the font's measured width.
+    const int valueStartX = _isEditing
+                                ? rowRight - (int) valueLen * charW
+                                : rightAlignedStart(display, rowRight, valueStr);
 
     if (inverse) {
         display->getDisplayDevice()->setColor(WHITE);

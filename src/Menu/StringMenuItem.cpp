@@ -1,6 +1,7 @@
 #include "StringMenuItem.hpp"
 #include "../Display/InfoDisplayRender.hpp"
 #include "Menu.hpp"
+#include "RowLayout.hpp"
 #include <Arduino.h>
 #include <string.h>
 
@@ -110,7 +111,7 @@ void StringMenuItem::confirmEdit() {
 void StringMenuItem::render(InfoDisplayRender* display, uint8_t x, uint8_t y, bool inverse, int width) {
     if (display == nullptr) return;
     const uint8_t rowHeight = 9;
-    const int rowRight = x + width;
+    const int rowRight = rowValueRight(x, width);
     const char* valueStr = _isEditing ? _editBuffer : "";
     char buf[STRING_BUFFER_SIZE];
     if (!_isEditing) {
@@ -123,8 +124,11 @@ void StringMenuItem::render(InfoDisplayRender* display, uint8_t x, uint8_t y, bo
     int drawLen = (_isEditing && valueLen == 0) ? 1 : (int)valueLen;
     if (_isEditing && _cursorPos == valueLen && valueLen < STRING_BUFFER_SIZE - 1)
         drawLen = (int)valueLen + 1;
-    const int valueWidth = drawLen * charW;
-    const int valueStartX = rowRight - valueWidth;
+    // Editing draws fixed-width character cells (one per cursor position);
+    // the plain value is right-aligned with the font's measured width.
+    const int valueStartX = _isEditing
+                                ? rowRight - drawLen * charW
+                                : rightAlignedStart(display, rowRight, valueStr);
 
     if (inverse) {
         display->getDisplayDevice()->setColor(WHITE);
