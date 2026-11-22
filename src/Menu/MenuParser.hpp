@@ -150,7 +150,9 @@ private:
     uint8_t _currentCapacity;
 
     bool _inSelect;
-    const char* _selectOptionPtrs[MAX_OPTIONS_PER_SELECT];
+    const char* _selectOptionPtrs[MAX_OPTIONS_PER_SELECT];  // scratch, reused for every Select
+    const char** _selectArrayPool[MAX_ITEMS];                // per-Select option arrays handed to ListMenuItems
+    uint8_t _selectArrayCount;
     uint8_t _selectOptionCount;
     uint16_t _selectId;
     const char* _selectName;

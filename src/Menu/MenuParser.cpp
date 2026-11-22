@@ -309,11 +309,13 @@ bool MenuParser::parse(const char* def, IMenuBuilder* builder) {
 
 DefaultMenuBuilder::DefaultMenuBuilder()
     : _rootMenu(nullptr), _rootItems(nullptr), _hadError(false), _stringNext(0), _itemCount(0), _menuCount(0),
-      _stackDepth(0), _nextSubmenuRow(0), _currentCount(0), _currentCapacity(0), _inSelect(false), _selectOptionCount(0) {
+      _stackDepth(0), _nextSubmenuRow(0), _currentCount(0), _currentCapacity(0), _inSelect(false),
+      _selectArrayCount(0), _selectOptionCount(0) {
     _stringBuffer = (char*)malloc(STRING_BUFFER_SIZE);
     if (_stringBuffer) _stringBuffer[0] = '\0';
     for (uint8_t i = 0; i < MAX_ITEMS; i++) _itemPool[i] = nullptr;
     for (uint8_t i = 0; i < MAX_MENUS; i++) _menuPool[i] = nullptr;
+    for (uint8_t i = 0; i < MAX_ITEMS; i++) _selectArrayPool[i] = nullptr;
     _currentItems = nullptr;
 }
 
@@ -324,6 +326,9 @@ DefaultMenuBuilder::~DefaultMenuBuilder() {
     }
     for (uint8_t i = 0; i < _menuCount; i++) {
         if (_menuPool[i]) delete _menuPool[i];
+    }
+    for (uint8_t i = 0; i < _selectArrayCount; i++) {
+        delete[] _selectArrayPool[i];
     }
 }
 
@@ -471,7 +476,15 @@ void DefaultMenuBuilder::addOption(const char* text) {
 
 void DefaultMenuBuilder::endSelect() {
     if (!_inSelect) { _hadError = true; return; }
-    ListMenuItem* item = new ListMenuItem(_selectId, _selectName, _selectOptionPtrs, _selectOptionCount);
+    // Each ListMenuItem needs its own option-pointer array: _selectOptionPtrs
+    // is scratch that the next Select overwrites (sharing it made every
+    // Select item show the last-parsed Select's options).
+    if (_selectArrayCount >= MAX_ITEMS || _selectOptionCount == 0) { _hadError = true; _inSelect = false; return; }
+    const char** optionPtrs = new const char*[_selectOptionCount];
+    memcpy(optionPtrs, _selectOptionPtrs, _selectOptionCount * sizeof(const char*));
+    _selectArrayPool[_selectArrayCount++] = optionPtrs;
+
+    ListMenuItem* item = new ListMenuItem(_selectId, _selectName, optionPtrs, _selectOptionCount);
     addItemToCurrent(item);
     _inSelect = false;
 }
