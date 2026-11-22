@@ -41,6 +41,7 @@ void SimRenderer::frame(const uint8_t* buffer, uint16_t width, uint16_t height)
     {
         return;
     }
+    memcpy(_frame, buffer, sizeof(_frame));
     for (int r = 0; r < ROWS; r++)
     {
         const int yTop    = 2 * r;
@@ -104,6 +105,30 @@ void SimRenderer::paintPlain(FILE* out, const char* footer)
     for (int r = 0; r < ROWS; r++)
     {
         fputs(_rows[r], out);
+        fputc('\n', out);
+    }
+    if (footer != nullptr && footer[0] != '\0')
+    {
+        fputs(footer, out);
+        fputc('\n', out);
+    }
+}
+
+void SimRenderer::paintAscii(FILE* out, const char* footer)
+{
+    if (!_hasFrame)
+    {
+        return;
+    }
+    char line[WIDTH + 1];
+    for (int y = 0; y < HEIGHT; y++)
+    {
+        for (int x = 0; x < WIDTH; x++)
+        {
+            line[x] = pixelOn(_frame, WIDTH, x, y) ? '#' : '.';
+        }
+        line[WIDTH] = '\0';
+        fputs(line, out);
         fputc('\n', out);
     }
     if (footer != nullptr && footer[0] != '\0')

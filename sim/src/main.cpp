@@ -82,12 +82,14 @@ int main(int argc, char** argv)
     const char* script = nullptr;
     const char* dump   = nullptr;
     const char* menuFile = "menu.txt";
+    bool ascii = false;  // --ascii: readable '#'/'.' dump instead of half blocks
     char def[8192];
 
     for (int i = 1; i < argc; i++)
     {
         if (strncmp(argv[i], "--script=", 9) == 0)      script   = argv[i] + 9;
         else if (strncmp(argv[i], "--dump=", 7) == 0)   dump     = argv[i] + 7;
+        else if (strcmp(argv[i], "--ascii") == 0)       ascii    = true;
         else                                            menuFile = argv[i];
     }
 
@@ -175,19 +177,22 @@ int main(int argc, char** argv)
             }
             delay(10);
         }
-        if (dump != nullptr)
+        FILE* f = dump != nullptr ? fopen(dump, "wb") : stdout;
+        if (f != nullptr)
         {
-            FILE* f = fopen(dump, "wb");
-            if (f != nullptr)
+            if (ascii)
+            {
+                renderer.paintAscii(f, Serial.lastLine().c_str());
+            }
+            else
             {
                 renderer.paintPlain(f, Serial.lastLine().c_str());
+            }
+            if (dump != nullptr)
+            {
                 fclose(f);
                 printf("frame written to %s\n", dump);
             }
-        }
-        else
-        {
-            renderer.paintPlain(stdout, Serial.lastLine().c_str());
         }
     }
     return 0;

@@ -27,10 +27,15 @@ public:
     // Write the last frame (plus footer) to a stream, no ANSI.
     void paintPlain(FILE* out, const char* footer);
 
+    // Write the last frame as plain ASCII ('#' = pixel on, one char per
+    // pixel) - the most readable form for debugging glyph-level issues.
+    void paintAscii(FILE* out, const char* footer);
+
     bool hasFrame() const { return _hasFrame; }
 
 private:
     char _rows[ROWS][WIDTH * 3 + 1];  // UTF-8 half-block cells
+    uint8_t _frame[WIDTH * HEIGHT / 8];  // raw 1bpp copy of the last frame
     bool _hasFrame  = false;
     bool _painted   = false;
 };
