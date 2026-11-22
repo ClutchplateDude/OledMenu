@@ -34,6 +34,9 @@ public:
     /** Add integer numeric item. */
     virtual void addInteger(uint16_t id, const char* name) = 0;
 
+    /** Add whole-number item with a range: UP/DOWN step the whole value by one, clamped to [min, max]. */
+    virtual void addIntegerRanged(uint16_t id, const char* name, long minValue, long maxValue) = 0;
+
     /** Add float numeric item; decimalPlaces default 2. */
     virtual void addFloat(uint16_t id, const char* name, uint8_t decimalPlaces) = 0;
 
@@ -102,6 +105,7 @@ public:
     void addAction(uint16_t id, const char* name) override;
     void addToggle(uint16_t id, const char* name) override;
     void addInteger(uint16_t id, const char* name) override;
+    void addIntegerRanged(uint16_t id, const char* name, long minValue, long maxValue) override;
     void addFloat(uint16_t id, const char* name, uint8_t decimalPlaces) override;
     void beginSelect(uint16_t id, const char* name) override;
     void addOption(const char* text) override;

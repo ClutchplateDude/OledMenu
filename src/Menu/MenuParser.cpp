@@ -3,6 +3,7 @@
 #include "ActionMenuItem.hpp"
 #include "BooleanMenuItem.hpp"
 #include "NumericMenuItem.hpp"
+#include "RangedIntegerMenuItem.hpp"
 #include "StringMenuItem.hpp"
 #include "ListMenuItem.hpp"
 #include "LabelMenuItem.hpp"
@@ -156,6 +157,34 @@ bool MenuParser::parse(const char* def, IMenuBuilder* builder) {
             while (*args && *args != '"' && ni < 63) { nameBuf[ni++] = *args++; }
             nameBuf[ni] = '\0';
             builder->addToggle(id, nameBuf);
+            prevIndent = lineIndent;
+            continue;
+        }
+
+        if (strncmp(line, "IntegerRanged", 13) == 0 && (line[13] == ',' || line[13] == ' ')) {
+            if (inSelect) return false;
+            const char* args = line + 13;
+            while (*args == ' ' || *args == ',') args++;
+            id = (uint16_t)atoi(args);
+            while (*args && *args != ',') args++;
+            while (*args == ' ' || *args == ',') args++;
+            if (*args != '"') return false;
+            args++;
+            size_t ni = 0;
+            while (*args && *args != '"' && ni < 63) { nameBuf[ni++] = *args++; }
+            nameBuf[ni] = '\0';
+            /* min, max: both required, signed */
+            if (*args != '"') return false;
+            args++;
+            while (*args == ' ' || *args == ',') args++;
+            char* end = nullptr;
+            long minValue = strtol(args, &end, 10);
+            if (end == args) return false;
+            args = end;
+            while (*args == ' ' || *args == ',') args++;
+            long maxValue = strtol(args, &end, 10);
+            if (end == args) return false;
+            builder->addIntegerRanged(id, nameBuf, minValue, maxValue);
             prevIndent = lineIndent;
             continue;
         }
@@ -452,6 +481,13 @@ void DefaultMenuBuilder::addInteger(uint16_t id, const char* name) {
     if (_inSelect) { _hadError = true; return; }
     const char* n = copyString(name);
     NumericMenuItem* item = new NumericMenuItem(id, n);
+    addItemToCurrent(item);
+}
+
+void DefaultMenuBuilder::addIntegerRanged(uint16_t id, const char* name, long minValue, long maxValue) {
+    if (_inSelect) { _hadError = true; return; }
+    const char* n = copyString(name);
+    RangedIntegerMenuItem* item = new RangedIntegerMenuItem(id, n, minValue, maxValue);
     addItemToCurrent(item);
 }
 

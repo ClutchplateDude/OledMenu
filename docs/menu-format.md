@@ -24,6 +24,7 @@
 | `Action`  | ActionMenuItem     | `id`, `"name"`          | Invokes callback on SELECT. |
 | `Toggle`  | BooleanMenuItem    | `id`, `"name"`          | Toggles ON/OFF; callback with "id\|ON" or "id\|OFF". |
 | `Integer` | NumericMenuItem   | `id`, `"name"`          | Signed 16-bit; callback with "id\|&lt;number&gt;". |
+| `IntegerRanged` | RangedIntegerMenuItem | `id`, `"name"`, `min`, `max` | Whole number; UP/DOWN step the value by one within the range (signed limits). Callback "id\|&lt;number&gt;". |
 | `Float`   | NumericMenuItem   | `id`, `"name"`          | Float; default decimal places (e.g. 2). Callback "id\|&lt;number&gt;". |
 | `Select`  | ListMenuItem      | `id`, `"name"`          | Followed by indented `Option` lines. Callback "id\|&lt;option text&gt;". |
 | `Option`  | (list option)      | `"text"`                | Only under `Select`; no id. Order defines index. |
@@ -39,8 +40,8 @@
 menu_def     := line (newline line)*
 line         := indent type_keyword args
 indent       := (space | tab)*   ; relative indent level determines parent
-type_keyword := "Menu" | "Submenu" | "Action" | "Toggle" | "Integer" | "Float"
-             | "Select" | "Option" | "Text" | "TextUpper" | "Label"
+type_keyword := "Menu" | "Submenu" | "Action" | "Toggle" | "Integer" | "IntegerRanged"
+             | "Float" | "Select" | "Option" | "Text" | "TextUpper" | "Label"
 args         := type_specific   ; see below
 
 ; Type-specific arguments (comma-separated, optional trailing comma)
@@ -49,6 +50,7 @@ args         := type_specific   ; see below
 ; Action:  id , quoted_string
 ; Toggle:  id , quoted_string
 ; Integer: id , quoted_string
+; IntegerRanged: id , quoted_string , min , max
 ; Float:   id , quoted_string
 ; Select:  id , quoted_string   (Option lines follow, indented)
 ; Option:  quoted_string
@@ -72,6 +74,7 @@ Menu, 1, "Main Menu"
     Action, 4, "Option B"
     Toggle, 5, "Motor enable"
     Integer, 6, "Motor speed"
+    IntegerRanged, 24, "Hours", 0, 23
     Float, 7, "Threshold"
     Select, 8, "Motor mode"
       Option, "Off"
