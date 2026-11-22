@@ -49,15 +49,34 @@ static void onMenuActivity(const char* payload)
     Serial.println(String("activity: ") + payload);
 }
 
+// The failure message for a parse error: the line number matters because a
+// tab in the indentation is invisible in an editor.
+static String parseErrorText(const MenuParser::Error& error)
+{
+    if (error.line == 0)
+    {
+        return String("menu parse failed");
+    }
+    return String("menu parse failed at line ") + error.line + ": " + error.reason;
+}
+
 // Builds a navigator from a definition. The builder and menu tree are
 // intentionally never freed: reloading simply builds a new one, and the
-// simulator process is short-lived.
-static MenuNavigator* buildNavigator(const char* def, InputDevice* input, SimDisplay* display)
+// simulator process is short-lived. On failure the reason goes to the
+// status line only (stdout would scroll the interactive frame) and to
+// *error when the caller wants to print it itself.
+static MenuNavigator* buildNavigator(const char* def, InputDevice* input, SimDisplay* display,
+                                     MenuParser::Error* error = nullptr)
 {
     DefaultMenuBuilder* builder = new DefaultMenuBuilder();
-    if (!MenuParser::parse(def, builder) || builder->hadError() || builder->getRootMenu() == nullptr)
+    MenuParser::Error parseError;
+    if (!MenuParser::parse(def, builder, &parseError) || builder->hadError() || builder->getRootMenu() == nullptr)
     {
-        Serial.println("menu parse failed");
+        if (error != nullptr)
+        {
+            *error = parseError;
+        }
+        Serial.println(parseErrorText(parseError));
         return nullptr;
     }
     builder->getRootMenu()->setOnMenuActivity(onMenuActivity);
@@ -152,9 +171,10 @@ int main(int argc, char** argv)
     if (tree)
     {
         DefaultMenuBuilder builder;
-        if (!MenuParser::parse(def, &builder) || builder.hadError() || builder.getRootMenu() == nullptr)
+        MenuParser::Error error;
+        if (!MenuParser::parse(def, &builder, &error) || builder.hadError() || builder.getRootMenu() == nullptr)
         {
-            printf("menu parse failed\n");
+            printf("%s\n", parseErrorText(error).c_str());
             return 1;
         }
         printTree(builder.getRootMenu(), 0);
@@ -205,10 +225,11 @@ int main(int argc, char** argv)
     else
     {
         ScriptedInput input(script);
-        MenuNavigator* nav = buildNavigator(def, &input, &display);
+        MenuParser::Error error;
+        MenuNavigator* nav = buildNavigator(def, &input, &display, &error);
         if (nav == nullptr)
         {
-            printf("menu parse failed\n");
+            printf("%s\n", parseErrorText(error).c_str());
             return 1;
         }
         while (!input.done() && !input.wantsQuit())

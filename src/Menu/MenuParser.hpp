@@ -67,12 +67,22 @@ public:
 class MenuParser {
 public:
     /**
+     * Where and why parse() failed. line is 1-based; after a successful
+     * parse line is 0 and reason is nullptr. reason points at static text.
+     */
+    struct Error {
+        uint16_t line;
+        const char* reason;
+    };
+
+    /**
      * Parse definition string and drive the builder.
      * @param def Null-terminated menu definition (in RAM)
      * @param builder Builder to receive parsed items
+     * @param error Optional: receives where and why parsing failed
      * @return true on success, false on parse error (builder state undefined)
      */
-    static bool parse(const char* def, IMenuBuilder* builder);
+    static bool parse(const char* def, IMenuBuilder* builder, Error* error = nullptr);
 
 private:
     static bool parseLine(const char* line, uint8_t indentSpaces,

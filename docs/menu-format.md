@@ -8,7 +8,7 @@
 ## Format Overview
 
 - **Line-based**: one logical item or directive per line.
-- **Indentation**: hierarchy is indicated by leading spaces (or tabs). More indentation = deeper in the tree (child of the previous less-indented line).
+- **Indentation**: hierarchy is indicated by leading spaces. More indentation = deeper in the tree (child of the previous less-indented line). Tabs are not accepted in indentation (see Parser Requirements).
 - **Fields**: comma-separated. First token is the **type** keyword; then type-specific arguments (id, name, etc.).
 - **Names and strings**: double-quoted; escape `"` as `\"` if needed.
 - **Comment**: lines starting with `#` are ignored (optional for parser).
@@ -39,7 +39,7 @@
 ```text
 menu_def     := line (newline line)*
 line         := indent type_keyword args
-indent       := (space | tab)*   ; relative indent level determines parent
+indent       := space*           ; indent level (in characters) determines the parent
 type_keyword := "Menu" | "Submenu" | "Action" | "Toggle" | "Integer" | "IntegerRanged"
              | "Float" | "Select" | "Option" | "Text" | "TextUpper" | "Label"
 args         := type_specific   ; see below
@@ -101,7 +101,8 @@ Menu, 1, "Main Menu"
 ## Parser Requirements
 
 - Parse from a **static string in source** (e.g. in PROGMEM); no file I/O.
-- **Indentation**: count leading spaces or tabs per line to determine level; same or less indent = sibling or parent, more indent = child.
+- **Indentation**: count leading spaces per line to determine level; same or less indent = sibling or parent, more indent = child.
+- **Tabs**: an item line indented with a tab (including a tab after spaces) is a parse error. A tab counts as one character but is displayed wider, so it would silently end the submenu it belongs to. `MenuParser::parse` fails and reports the line number and reason through its optional `Error` argument. Comment and blank lines may be tab-indented.
 - **Ids**: globally unique; parser/caller ensures uniqueness.
 - **Select**: collect consecutive indented `Option` lines after a `Select` line into that list item’s options (order = index 0, 1, …).
 - **Submenu**: children of a `Submenu` line (until next same-or-less indent) form that submenu’s item list; RETURN is added automatically by the menu system.

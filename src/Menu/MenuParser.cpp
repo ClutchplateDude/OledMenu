@@ -18,15 +18,28 @@
 
 uint8_t MenuParser::countIndent(const char* line) {
     uint8_t n = 0;
-    while (*line == ' ' || *line == '\t') {
+    while (*line == ' ') {
         n++;
         line++;
     }
     return n;
 }
 
-bool MenuParser::parse(const char* def, IMenuBuilder* builder) {
-    if (def == nullptr || builder == nullptr) return false;
+/* Records where and why the parse gave up, and reports the failure. */
+static bool parseFailed(MenuParser::Error* error, uint16_t line, const char* reason) {
+    if (error != nullptr) {
+        error->line = line;
+        error->reason = reason;
+    }
+    return false;
+}
+
+bool MenuParser::parse(const char* def, IMenuBuilder* builder, Error* error) {
+    if (error != nullptr) {
+        error->line = 0;
+        error->reason = nullptr;
+    }
+    if (def == nullptr || builder == nullptr) return parseFailed(error, 0, "no definition or builder");
 
     const char* p = def;
     char lineBuf[MAX_LINE_LEN];
@@ -41,13 +54,20 @@ bool MenuParser::parse(const char* def, IMenuBuilder* builder) {
 
     bool seenMenu = false;
     uint8_t prevIndent = 0;
+    uint16_t lineNo = 0;       /* 1-based number of the file line being read */
+    bool atLineStart = true;   /* false while reading the tail of a line longer than lineBuf */
 
     while (*p) {
+        if (atLineStart) lineNo++;
+
         /* Read one line */
         size_t i = 0;
         while (*p && *p != '\n' && i < MAX_LINE_LEN - 1)
             lineBuf[i++] = *p++;
         lineBuf[i] = '\0';
+        /* Stopping on a newline or the end means the next chunk is a new line;
+         * stopping on the buffer size means this line continues. */
+        atLineStart = (*p == '\n' || *p == '\0');
         if (*p == '\n') p++;
 
         /* Trim trailing */
@@ -59,6 +79,11 @@ bool MenuParser::parse(const char* def, IMenuBuilder* builder) {
         if (*line == '#' || *line == '\0') continue;
 
         uint8_t lineIndent = MenuParser::countIndent(lineBuf);
+        /* Indentation is spaces only: a tab counts as one character here but
+         * is drawn wider by editors, so it would end a submenu silently. */
+        if (lineBuf[lineIndent] == '\t') {
+            return parseFailed(error, lineNo, "tab in indentation; use spaces");
+        }
 
         if (inSelect && strncmp(line, "Option", 6) != 0) {
             builder->endSelect();
@@ -72,7 +97,7 @@ bool MenuParser::parse(const char* def, IMenuBuilder* builder) {
 
         if (!seenMenu) {
             if (strncmp(line, "Menu", 4) != 0 || (line[4] != ',' && line[4] != ' '))
-                return false;
+                return parseFailed(error, lineNo, "syntax error");
             seenMenu = true;
         }
 
@@ -88,7 +113,7 @@ bool MenuParser::parse(const char* def, IMenuBuilder* builder) {
             id = (uint16_t)atoi(args);
             while (*args && *args != ',') args++;
             while (*args == ' ' || *args == ',') args++;
-            if (*args != '"') return false;
+            if (*args != '"') return parseFailed(error, lineNo, "syntax error");
             args++;
             size_t ni = 0;
             while (*args && *args != '"' && ni < 63) {
@@ -96,7 +121,7 @@ bool MenuParser::parse(const char* def, IMenuBuilder* builder) {
                 nameBuf[ni++] = *args++;
             }
             nameBuf[ni] = '\0';
-            if (*args != '"') return false;
+            if (*args != '"') return parseFailed(error, lineNo, "syntax error");
             builder->beginRootMenu(id, nameBuf);
             prevIndent = lineIndent;
             continue;
@@ -108,7 +133,7 @@ bool MenuParser::parse(const char* def, IMenuBuilder* builder) {
             id = (uint16_t)atoi(args);
             while (*args && *args != ',') args++;
             while (*args == ' ' || *args == ',') args++;
-            if (*args != '"') return false;
+            if (*args != '"') return parseFailed(error, lineNo, "syntax error");
             args++;
             size_t ni = 0;
             while (*args && *args != '"' && ni < 63) {
@@ -116,7 +141,7 @@ bool MenuParser::parse(const char* def, IMenuBuilder* builder) {
                 nameBuf[ni++] = *args++;
             }
             nameBuf[ni] = '\0';
-            if (*args != '"') return false;
+            if (*args != '"') return parseFailed(error, lineNo, "syntax error");
             if (lineIndent <= prevIndent && indentDepth > 0) {
                 while (indentDepth > 0 && indentStack[indentDepth] >= lineIndent)
                     builder->endSubmenu(), indentDepth--;
@@ -128,13 +153,13 @@ bool MenuParser::parse(const char* def, IMenuBuilder* builder) {
         }
 
         if (strncmp(line, "Action", 6) == 0 && (line[6] == ',' || line[6] == ' ')) {
-            if (inSelect) return false;
+            if (inSelect) return parseFailed(error, lineNo, "syntax error");
             const char* args = line + 6;
             while (*args == ' ' || *args == ',') args++;
             id = (uint16_t)atoi(args);
             while (*args && *args != ',') args++;
             while (*args == ' ' || *args == ',') args++;
-            if (*args != '"') return false;
+            if (*args != '"') return parseFailed(error, lineNo, "syntax error");
             args++;
             size_t ni = 0;
             while (*args && *args != '"' && ni < 63) { nameBuf[ni++] = *args++; }
@@ -145,13 +170,13 @@ bool MenuParser::parse(const char* def, IMenuBuilder* builder) {
         }
 
         if (strncmp(line, "Toggle", 6) == 0 && (line[6] == ',' || line[6] == ' ')) {
-            if (inSelect) return false;
+            if (inSelect) return parseFailed(error, lineNo, "syntax error");
             const char* args = line + 6;
             while (*args == ' ' || *args == ',') args++;
             id = (uint16_t)atoi(args);
             while (*args && *args != ',') args++;
             while (*args == ' ' || *args == ',') args++;
-            if (*args != '"') return false;
+            if (*args != '"') return parseFailed(error, lineNo, "syntax error");
             args++;
             size_t ni = 0;
             while (*args && *args != '"' && ni < 63) { nameBuf[ni++] = *args++; }
@@ -162,41 +187,41 @@ bool MenuParser::parse(const char* def, IMenuBuilder* builder) {
         }
 
         if (strncmp(line, "IntegerRanged", 13) == 0 && (line[13] == ',' || line[13] == ' ')) {
-            if (inSelect) return false;
+            if (inSelect) return parseFailed(error, lineNo, "syntax error");
             const char* args = line + 13;
             while (*args == ' ' || *args == ',') args++;
             id = (uint16_t)atoi(args);
             while (*args && *args != ',') args++;
             while (*args == ' ' || *args == ',') args++;
-            if (*args != '"') return false;
+            if (*args != '"') return parseFailed(error, lineNo, "syntax error");
             args++;
             size_t ni = 0;
             while (*args && *args != '"' && ni < 63) { nameBuf[ni++] = *args++; }
             nameBuf[ni] = '\0';
             /* min, max: both required, signed */
-            if (*args != '"') return false;
+            if (*args != '"') return parseFailed(error, lineNo, "syntax error");
             args++;
             while (*args == ' ' || *args == ',') args++;
             char* end = nullptr;
             long minValue = strtol(args, &end, 10);
-            if (end == args) return false;
+            if (end == args) return parseFailed(error, lineNo, "syntax error");
             args = end;
             while (*args == ' ' || *args == ',') args++;
             long maxValue = strtol(args, &end, 10);
-            if (end == args) return false;
+            if (end == args) return parseFailed(error, lineNo, "syntax error");
             builder->addIntegerRanged(id, nameBuf, minValue, maxValue);
             prevIndent = lineIndent;
             continue;
         }
 
         if (strncmp(line, "Integer", 7) == 0 && (line[7] == ',' || line[7] == ' ')) {
-            if (inSelect) return false;
+            if (inSelect) return parseFailed(error, lineNo, "syntax error");
             const char* args = line + 7;
             while (*args == ' ' || *args == ',') args++;
             id = (uint16_t)atoi(args);
             while (*args && *args != ',') args++;
             while (*args == ' ' || *args == ',') args++;
-            if (*args != '"') return false;
+            if (*args != '"') return parseFailed(error, lineNo, "syntax error");
             args++;
             size_t ni = 0;
             while (*args && *args != '"' && ni < 63) { nameBuf[ni++] = *args++; }
@@ -207,13 +232,13 @@ bool MenuParser::parse(const char* def, IMenuBuilder* builder) {
         }
 
         if (strncmp(line, "Float", 5) == 0 && (line[5] == ',' || line[5] == ' ')) {
-            if (inSelect) return false;
+            if (inSelect) return parseFailed(error, lineNo, "syntax error");
             const char* args = line + 5;
             while (*args == ' ' || *args == ',') args++;
             id = (uint16_t)atoi(args);
             while (*args && *args != ',') args++;
             while (*args == ' ' || *args == ',') args++;
-            if (*args != '"') return false;
+            if (*args != '"') return parseFailed(error, lineNo, "syntax error");
             args++;
             size_t ni = 0;
             while (*args && *args != '"' && ni < 63) { nameBuf[ni++] = *args++; }
@@ -229,13 +254,13 @@ bool MenuParser::parse(const char* def, IMenuBuilder* builder) {
         }
 
         if (strncmp(line, "Select", 6) == 0 && (line[6] == ',' || line[6] == ' ')) {
-            if (inSelect) return false;
+            if (inSelect) return parseFailed(error, lineNo, "syntax error");
             const char* args = line + 6;
             while (*args == ' ' || *args == ',') args++;
             id = (uint16_t)atoi(args);
             while (*args && *args != ',') args++;
             while (*args == ' ' || *args == ',') args++;
-            if (*args != '"') return false;
+            if (*args != '"') return parseFailed(error, lineNo, "syntax error");
             args++;
             size_t ni = 0;
             while (*args && *args != '"' && ni < 63) { nameBuf[ni++] = *args++; }
@@ -247,10 +272,10 @@ bool MenuParser::parse(const char* def, IMenuBuilder* builder) {
         }
 
         if (strncmp(line, "Option", 6) == 0 && (line[6] == ',' || line[6] == ' ')) {
-            if (!inSelect) return false;
+            if (!inSelect) return parseFailed(error, lineNo, "syntax error");
             const char* args = line + 6;
             while (*args == ' ' || *args == ',') args++;
-            if (*args != '"') return false;
+            if (*args != '"') return parseFailed(error, lineNo, "syntax error");
             args++;
             size_t ni = 0;
             while (*args && *args != '"' && ni < 63) { nameBuf[ni++] = *args++; }
@@ -267,7 +292,7 @@ bool MenuParser::parse(const char* def, IMenuBuilder* builder) {
             id = (uint16_t)atoi(args);
             while (*args && *args != ',') args++;
             while (*args == ' ' || *args == ',') args++;
-            if (*args != '"') return false;
+            if (*args != '"') return parseFailed(error, lineNo, "syntax error");
             args++;
             size_t ni = 0;
             while (*args && *args != '"' && ni < 63) { nameBuf[ni++] = *args++; }
@@ -284,7 +309,7 @@ bool MenuParser::parse(const char* def, IMenuBuilder* builder) {
             id = (uint16_t)atoi(args);
             while (*args && *args != ',') args++;
             while (*args == ' ' || *args == ',') args++;
-            if (*args != '"') return false;
+            if (*args != '"') return parseFailed(error, lineNo, "syntax error");
             args++;
             size_t ni = 0;
             while (*args && *args != '"' && ni < 63) { nameBuf[ni++] = *args++; }
@@ -301,7 +326,7 @@ bool MenuParser::parse(const char* def, IMenuBuilder* builder) {
             id = (uint16_t)atoi(args);
             while (*args && *args != ',') args++;
             while (*args == ' ' || *args == ',') args++;
-            if (*args != '"') return false;
+            if (*args != '"') return parseFailed(error, lineNo, "syntax error");
             args++;
             size_t ni = 0;
             while (*args && *args != '"' && ni < 63) { nameBuf[ni++] = *args++; }
