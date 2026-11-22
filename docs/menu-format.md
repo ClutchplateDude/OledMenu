@@ -24,7 +24,7 @@
 | `Action`  | ActionMenuItem     | `id`, `"name"`          | Invokes callback on SELECT. |
 | `Toggle`  | BooleanMenuItem    | `id`, `"name"`          | Toggles ON/OFF; callback with "id\|ON" or "id\|OFF". |
 | `Integer` | NumericMenuItem   | `id`, `"name"`          | Signed 16-bit; callback with "id\|&lt;number&gt;". |
-| `IntegerRanged` | RangedIntegerMenuItem | `id`, `"name"`, `min`, `max` | Whole number; UP/DOWN step the value by one within the range (signed limits). Callback "id\|&lt;number&gt;". |
+| `IntegerRanged` | RangedIntegerMenuItem | `id`, `"name"`, `min`, `max` | Whole number; UP/DOWN step the value by one, wrapping around at the limits (signed). Callback "id\|&lt;number&gt;" |
 | `Float`   | NumericMenuItem   | `id`, `"name"`          | Float; default decimal places (e.g. 2). Callback "id\|&lt;number&gt;". |
 | `Select`  | ListMenuItem      | `id`, `"name"`          | Followed by indented `Option` lines. Callback "id\|&lt;option text&gt;". |
 | `Option`  | (list option)      | `"text"`                | Only under `Select`; no id. Order defines index. |

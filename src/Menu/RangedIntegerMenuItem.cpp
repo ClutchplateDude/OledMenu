@@ -93,15 +93,12 @@ InputResult RangedIntegerMenuItem::handleInput(InputDevice* input) {
     }
 
     if (input->isUpPressed()) {
-        if (_value < _maxValue) {
-            _value++;
-        }
+        // Wrap at the limits: past max continues at min.
+        _value = (_value >= _maxValue) ? _minValue : _value + 1;
         return CONSUMED;
     }
     if (input->isDownPressed()) {
-        if (_value > _minValue) {
-            _value--;
-        }
+        _value = (_value <= _minValue) ? _maxValue : _value - 1;
         return CONSUMED;
     }
 

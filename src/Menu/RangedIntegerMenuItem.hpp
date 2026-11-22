@@ -7,14 +7,14 @@
  * Menu item for a whole-number value with a fixed range.
  *
  * Unlike NumericMenuItem there is no per-digit cursor: UP adds one to the
- * whole number, DOWN subtracts one, both stopping at the limits.
+ * whole number, DOWN subtracts one, wrapping around at the limits (UP past
+ * max continues at min, DOWN past min at max).
  *
  * Not editing: name left-aligned, value right-aligned.
- * Editing (SELECT enters, '>' shown before the name): UP +1, DOWN -1,
- * clamped to [min, max]. A short SELECT click confirms and invokes the
- * Menu callback with "id|value"; a long SELECT press
- * (>= LONG_PRESS_THRESHOLD_MS) cancels and restores the value from before
- * editing.
+ * Editing (SELECT enters, '>' shown before the name): UP +1, DOWN -1
+ * (wrapping). A short SELECT click confirms and invokes the Menu callback
+ * with "id|value"; a long SELECT press (>= LONG_PRESS_THRESHOLD_MS)
+ * cancels and restores the value from before editing.
  *
  * The initial value is 0, clamped into the range; use setValueString to
  * set another one.
