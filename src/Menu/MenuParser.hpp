@@ -100,9 +100,12 @@ private:
  */
 class DefaultMenuBuilder : public IMenuBuilder {
 public:
-    static const uint8_t MAX_ITEMS = 56;
+    // Sized to hold the HandController draft menu (sim/menu.txt: the mount
+    // firmware's LCD menu mirrored item for item - 56 items, one Select
+    // with 21 options) plus headroom.
+    static const uint8_t MAX_ITEMS = 96;
     static const uint8_t MAX_MENUS = 14;
-    static const uint8_t MAX_OPTIONS_PER_SELECT = 16;
+    static const uint8_t MAX_OPTIONS_PER_SELECT = 24;
     static const size_t STRING_BUFFER_SIZE = 2048;
 
     DefaultMenuBuilder();

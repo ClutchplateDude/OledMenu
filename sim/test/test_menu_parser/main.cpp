@@ -91,6 +91,34 @@ void test_overlong_line_still_counts_as_one_line()
     TEST_ASSERT_EQUAL(3, error.line);
 }
 
+// The HandController draft menu (sim/menu.txt) mirrors the mount
+// firmware's LCD menu: 21 points of interest in one Select and 56 items
+// overall. The builder's capacity caps must hold a menu of that size.
+void test_large_menu_parses()
+{
+    String def = "Menu, 1, \"Big\"\n";
+    def += "  Submenu, 2, \"Goto\"\n";
+    def += "    Select, 3, \"Object\"\n";
+    for (int i = 1; i <= 21; i++)
+    {
+        def += String("      Option, \"POI ") + i + "\"\n";
+    }
+    def += "  Submenu, 4, \"Rest\"\n";
+    for (int i = 0; i < 55; i++)
+    {
+        def += String("    Action, ") + (10 + i) + ", \"A\"\n";
+    }
+
+    DefaultMenuBuilder builder;
+    MenuParser::Error error;
+    bool parsed = MenuParser::parse(def.c_str(), &builder, &error);
+
+    TEST_ASSERT_TRUE(parsed);
+    TEST_ASSERT_FALSE(builder.hadError());
+    TEST_ASSERT_NOT_NULL(builder.getRootMenu());
+    TEST_ASSERT_EQUAL(2, builder.getRootMenu()->getItemCount());
+}
+
 int main()
 {
     UNITY_BEGIN();
@@ -99,5 +127,6 @@ int main()
     RUN_TEST(test_successful_parse_reports_no_error);
     RUN_TEST(test_syntax_error_reports_its_line);
     RUN_TEST(test_overlong_line_still_counts_as_one_line);
+    RUN_TEST(test_large_menu_parses);
     return UNITY_END();
 }
