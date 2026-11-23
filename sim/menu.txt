@@ -24,7 +24,7 @@ Menu, 1, "HandController"
 # c722_menuPOI.hpp: the firmware's points of interest, in its order
 # (sorted by DEC; Home, Unpark, Park are the special tail entries).
 # Names de-truncated from the 16-char LCD. Selecting an object is a
-# :Sr#/:Sd#/:MS# composite; Home :hF#, Unpark :MT1# (the firmware merely
+# :Sr#/:Sd#/:MS# composite; Home :hF#, Unpark :hU# (the firmware merely
 # restarts tracking), Park :hP#.
   Submenu, 10, "Goto"
     Select, 100, "Object"
@@ -86,17 +86,6 @@ Menu, 1, "HandController"
 # Omitted: polar alignment's roll/pitch offsets (gyro-only) and LCD
 # brightness (mount-local, no LX200 command).
   Submenu, 40, "Cal"
-    # The firmware's polar alignment runs at the mount (slew past Polaris,
-    # center it, sync, go home); the scriptable parts are :Sr#/:Sd#/:MS#,
-    # :CM#, :hF#.
-    Action, 400, "Polar align"
-    # Needs SUPPORT_DRIFT_ALIGNMENT (off by default). nnn is one-way
-    # seconds; the run blocks the mount for the whole duration.
-    Select, 401, "Drift align"
-      Option, "1 min"
-      Option, "2 min"
-      Option, "3 min"
-      Option, "5 min"
     Float, 402, "Track speed", 3
     Float, 403, "RA steps/deg", 1
     Float, 404, "DEC steps/deg", 1
@@ -118,10 +107,10 @@ Menu, 1, "HandController"
     Action, 501, "Focus out"
     Action, 502, "Stop"
     Select, 503, "Rate"
-      Option, "1"
-      Option, "2"
-      Option, "3"
-      Option, "4"
+      Option, "1 (smallest)"
+      Option, "2 (small)"
+      Option, "3 (large)"
+      Option, "4 (largest)"
 
 # c78_menuINFO.hpp: the firmware's info pages that have an LX200 query
 # behind them (firmware order): RA :GR# / target :Gr#, DEC :GD# / target
