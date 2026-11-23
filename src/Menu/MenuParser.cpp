@@ -470,6 +470,14 @@ void DefaultMenuBuilder::endSubmenu() {
     uint8_t itemCount = (_currentCount <= MAX_ITEMS) ? _currentCount : MAX_ITEMS;
     Menu* childMenu = new Menu(_currentItems, itemCount, nullptr, cur.submenuName ? cur.submenuName : "");
     _menuPool[_menuCount++] = childMenu;
+    /* Wire parent links for nested submenus: any item here that opens a
+     * submenu (e.g. Target inside Goto) needs its child menu's parent set
+     * to this menu, or "< Back" from the nested screen cannot leave it.
+     * endRootMenu does the same for the root's children. */
+    for (uint8_t i = 0; i < itemCount; i++) {
+        Menu* grandchild = _currentItems[i]->getChildMenu();
+        if (grandchild != nullptr) grandchild->setParent(childMenu);
+    }
     SubmenuItem* subItem = new SubmenuItem(cur.submenuId, cur.submenuName ? cur.submenuName : "", childMenu);
     uint8_t parentCount = cur.count;
     if (subItem) {
@@ -479,9 +487,15 @@ void DefaultMenuBuilder::endSubmenu() {
     }
     popMenuContext();  /* already decrements _stackDepth */
     if (_stackDepth > 0) {
-        _currentItems = _stack[_stackDepth - 1].items;
-        _currentCount = _stack[_stackDepth - 1].count;
-        _currentCapacity = _stack[_stackDepth - 1].capacity;
+        /* cur IS the parent context of the submenu just closed: the
+         * SubmenuItem was appended into it (cur.count incremented) above.
+         * Restoring from _stack[_stackDepth - 1] here would restore the
+         * grandparent - with a nested submenu, items then land in the root
+         * array and the submenu's child menu ends up containing the
+         * submenu itself (an infinitely recursive tree). */
+        _currentItems = cur.items;
+        _currentCount = cur.count;
+        _currentCapacity = cur.capacity;
     } else {
         _currentItems = _rootItems;
         _currentCount = parentCount;
