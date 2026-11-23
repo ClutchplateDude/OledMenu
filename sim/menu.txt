@@ -1,57 +1,141 @@
+# HandController menu draft, derived from the mount firmware's LCD menu
+# (OpenAstroTracker-Firmware). The top level follows b_setup.hpp:
+# RA, DEC, GO, HA, CTRL, CAL, FOC, INFO; each submenu cites its source
+# file. The mount's one-line 16x2 screens become list submenus here, and
+# screens that touch the mount directly are noted with the LX200 command
+# the HandController sends in their place (see MenuCommands.hpp).
+# Order mirrors the firmware: RA+DEC (merged as "Target"), GO, HA, CTRL,
+# CAL, FOC, INFO.
+
 Menu, 1, "HandController"
+
+# c70_menuRA.hpp + c71_menuDEC.hpp: the RA and DEC target editors, one
+# line each on the mount, merge into one entry form here. Slew = :MS#.
+  Submenu, 20, "Target"
+    IntegerRanged, 200, "RA hours", 0, 23
+    IntegerRanged, 201, "RA minutes", 0, 59
+    IntegerRanged, 202, "RA seconds", 0, 59
+    Toggle, 203, "DEC negative"
+    IntegerRanged, 204, "DEC degrees", 0, 89
+    IntegerRanged, 205, "DEC minutes", 0, 59
+    IntegerRanged, 206, "DEC seconds", 0, 59
+    Action, 207, "Slew"
+
+# c722_menuPOI.hpp: the firmware's points of interest, in its order
+# (sorted by DEC; Home, Unpark, Park are the special tail entries).
+# Names de-truncated from the 16-char LCD. Selecting an object is a
+# :Sr#/:Sd#/:MS# composite; Home :hF#, Unpark :MT1# (the firmware merely
+# restarts tracking), Park :hP#.
   Submenu, 10, "Goto"
     Select, 100, "Object"
       Option, "Polaris"
-      Option, "M31 Andromeda"
-      Option, "M42 Orion"
-      Option, "M51 Whirlpool"
-      Option, "M81 Bodes"
-      Option, "M101 Pinwheel"
-      Option, "Vega"
       Option, "Altair"
       Option, "Arcturus"
-      Option, "Pleiades"
-    Action, 101, "Slew"
-    Action, 102, "Home"
+      Option, "Big Dipper"
+      Option, "Cederblad 214"
+      Option, "Deneb (Cygnus)"
+      Option, "Elephant Trunk"
+      Option, "Heart Nebula"
+      Option, "Lagoon Nebula"
+      Option, "M31 Andromeda"
+      Option, "M33 Triangulum"
+      Option, "M42 Orion Nebula"
+      Option, "M51 Whirlpool"
+      Option, "M63 Sunflower"
+      Option, "M81 Bodes Galaxy"
+      Option, "M101 Pinwheel"
+      Option, "Navi"
+      Option, "Pleiades 7 Sisters"
+      Option, "Soul Nebula"
+      Option, "Vega"
+      Option, "Veil Nebula"
+    Action, 101, "Home"
+    Action, 102, "Unpark"
     Action, 103, "Park"
-    Action, 104, "Unpark"
-  Submenu, 20, "Target"
-    IntegerRanged, 200, "RA hours", 0,23
-    IntegerRanged, 201, "RA minutes", 0,59
-    IntegerRanged, 202, "RA seconds", 0,59
-    Toggle, 203, "DEC negative"
-    IntegerRanged, 204, "DEC degrees",0,89
-    IntegerRanged, 205, "DEC minutes",0,59
-    IntegerRanged, 206, "DEC seconds",0,59
-    Action, 207, "Slew"
+
+# c72_menuHA.hpp, manual variant (the GPS-sync screens need USE_GPS).
+# Store = :SHsHH:MM# then :MT1# (the firmware stores HA in EEPROM and
+# starts tracking).
+  Submenu, 60, "HA"
+    IntegerRanged, 600, "Hours", 0, 23
+    IntegerRanged, 601, "Minutes", 0, 59
+    Action, 602, "Store & track"
+
+# c75_menuCTRL.hpp: manual slewing. Moves :Mn#/:Ms#/:Me#/:Mw#, stop :Qa#
+# (:Q# would stop tracking too). "Set home here" is CTRL's
+# set-current-as-home = :SHP#. The serial-display entry is omitted: the
+# HandController is the serial display.
   Submenu, 30, "Move"
     Action, 300, "North"
     Action, 301, "South"
     Action, 302, "East"
     Action, 303, "West"
     Action, 304, "Stop"
-    Select, 305, "Slew rate"
-      Option, "Guide (slowest)"
+    Select, 305, "Rate"
+      Option, "Guide"
       Option, "Center"
       Option, "Find"
-      Option, "Max (fastest)"
-  Submenu, 40, "Focus"
-    Action, 400, "Focus in"
-    Action, 401, "Focus out"
-    Action, 402, "Stop"
-    Select, 403, "Focus rate"
-      Option, "Slowest"
-      Option, "Slow"
-      Option, "Fast"
-      Option, "Fastest"
-  Submenu, 50, "Setup"
-    Integer, 500, "UTC offset"
-    IntegerRanged, 501, "HA hours", 0, 23
-    IntegerRanged, 502, "HA minutes", 0, 59
-    Integer, 503, "RA steps/deg"
-    Integer, 504, "DEC steps/deg"
-    Integer, 505, "Backlash"
-    Float, 506, "Speed factor", 2
-  Submenu, 60, "Info"
-    Label, 600, "Version V0.2.0"
+      Option, "Max"
+    Action, 306, "Set home here"
+
+# c76_menuCAL.hpp. Value items map to :XS set-commands: track speed
+# :XSSn.nnn#, RA steps/deg :XSRn.n#, DEC steps/deg :XSDn.n#, backlash
+# :XSBn#, DEC limits set/clear :XSDLL#/:XSDLl# and :XSDLU#/:XSDLu#
+# (no payload = current position), UTC offset :SGsHH.H#. The firmware's
+# arc-minute AZ/ALT adjustments become :MAZn.nn#/:MALn.nn# moves.
+# Omitted: polar alignment's roll/pitch offsets (gyro-only) and LCD
+# brightness (mount-local, no LX200 command).
+  Submenu, 40, "Cal"
+    # The firmware's polar alignment runs at the mount (slew past Polaris,
+    # center it, sync, go home); the scriptable parts are :Sr#/:Sd#/:MS#,
+    # :CM#, :hF#.
+    Action, 400, "Polar align"
+    # Needs SUPPORT_DRIFT_ALIGNMENT (off by default). nnn is one-way
+    # seconds; the run blocks the mount for the whole duration.
+    Select, 401, "Drift align"
+      Option, "1 min"
+      Option, "2 min"
+      Option, "3 min"
+      Option, "5 min"
+    Float, 402, "Track speed", 3
+    Float, 403, "RA steps/deg", 1
+    Float, 404, "DEC steps/deg", 1
+    Integer, 405, "Backlash steps"
+    Action, 406, "Set DEC lower"
+    Action, 407, "Clear DEC lower"
+    Action, 408, "Set DEC upper"
+    Action, 409, "Clear DEC upper"
+    Integer, 410, "UTC offset"
+    Action, 411, "AZ +1 arcmin"
+    Action, 412, "AZ -1 arcmin"
+    Action, 413, "ALT +1 arcmin"
+    Action, 414, "ALT -1 arcmin"
+
+# c77_menuFOC.hpp (mount must have a focuser; the bench mount has none).
+# In :F+#, out :F-#, stop :FQ#, rate :F1# to :F4#.
+  Submenu, 50, "Focus"
+    Action, 500, "Focus in"
+    Action, 501, "Focus out"
+    Action, 502, "Stop"
+    Select, 503, "Rate"
+      Option, "1"
+      Option, "2"
+      Option, "3"
+      Option, "4"
+
+# c78_menuINFO.hpp: the firmware's info pages that have an LX200 query
+# behind them (firmware order): RA :GR# / target :Gr#, DEC :GD# / target
+# :Gd#, site :Gt#+:Gg#, date :GC#, UTC offset :GG#, local time :GL#,
+# firmware :GVN#. LST and HA have no query; stepper positions, DEC
+# limits, memory and uptime are mount-local. Labels are placeholders
+# until live values are supported.
+  Submenu, 70, "Info"
+    Label, 700, "RA"
+    Label, 701, "DEC"
+    Label, 702, "Site"
+    Label, 703, "Date"
+    Label, 704, "UTC offset"
+    Label, 705, "Local time"
+    Label, 706, "Firmware"
+
   Action, 99, "Exit"
