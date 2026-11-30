@@ -35,7 +35,6 @@ class RotaryEncoder : public InputDevice
     bool _switchDebounceCandidate;
     uint32_t _switchDebounceStartTime;
     int _encoderCount;
-    bool _switchPressed;
     uint32_t _switchPressStartTime;
 
   public:
@@ -53,8 +52,7 @@ class RotaryEncoder : public InputDevice
         _currentSwitchState     = initialSwitch;
         _switchDebounceCandidate = initialSwitch;
         _switchDebounceStartTime = millis();
-        _encoderCount    = 0;
-        _switchPressed   = false;
+        _encoderCount = 0;
     }
 
     virtual void realTimeUpdate() override
@@ -94,7 +92,6 @@ class RotaryEncoder : public InputDevice
                 _currentSwitchState = _switchDebounceCandidate;
                 if (_currentSwitchState == LOW)
                 {
-                    _switchPressed        = true;
                     _switchPressStartTime = now;
                 }
             }
@@ -119,7 +116,6 @@ class RotaryEncoder : public InputDevice
     {
         if (_encoderCount > 0)
         {
-            Serial.println("RotaryEncoder::isUpPressed: UP pressed");
             _encoderCount--;
             return true;
         }
@@ -128,7 +124,7 @@ class RotaryEncoder : public InputDevice
 
     /**
      * Check if DOWN button is currently pressed
-     * 
+     *
      * Returns: true if DOWN button held down, false otherwise
      * Thread safety: Main loop only (not ISR-safe)
      */
@@ -136,7 +132,6 @@ class RotaryEncoder : public InputDevice
     {
         if (_encoderCount < 0)
         {
-            Serial.println("RotaryEncoder::isDownPressed: DOWN pressed");
             _encoderCount++;
             return true;
         }
@@ -151,16 +146,7 @@ class RotaryEncoder : public InputDevice
      */
     virtual bool isSelectPressed() override
     {
-        if (_currentSwitchState == LOW)
-        {
-            if (_switchPressed)
-            {
-                Serial.println("RotaryEncoder::isSelectPressed: SELECT pressed");
-                _switchPressed = false;
-            }
-            return true;
-        }
-        return false;
+        return _currentSwitchState == LOW;
     }
 
     /**

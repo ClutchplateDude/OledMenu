@@ -7,6 +7,46 @@
 
 SimSerial Serial;
 
+// Digital pin double (see Arduino.h). api/Common.h declares the pin
+// functions with C linkage, so the definitions match.
+static int pinLevels[FAKE_PIN_COUNT];
+static int pinModes[FAKE_PIN_COUNT];
+
+void fake_resetPins()
+{
+    for (int i = 0; i < FAKE_PIN_COUNT; i++)
+    {
+        pinLevels[i] = HIGH;
+        pinModes[i] = -1;
+    }
+}
+
+int fake_pinMode(uint8_t pin)
+{
+    return pin < FAKE_PIN_COUNT ? pinModes[pin] : -1;
+}
+
+extern "C" {
+
+void pinMode(pin_size_t pin, PinMode mode)
+{
+    if (pin < FAKE_PIN_COUNT)
+        pinModes[pin] = (int) mode;
+}
+
+PinStatus digitalRead(pin_size_t pin)
+{
+    return (pin < FAKE_PIN_COUNT && pinLevels[pin]) ? HIGH : LOW;
+}
+
+void digitalWrite(pin_size_t pin, PinStatus status)
+{
+    if (pin < FAKE_PIN_COUNT)
+        pinLevels[pin] = (status == HIGH);
+}
+
+}  // extern "C"
+
 size_t Print::write(const char* str)
 {
     size_t n = 0;

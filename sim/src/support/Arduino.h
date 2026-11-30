@@ -50,3 +50,12 @@ private:
 };
 
 extern SimSerial Serial;
+
+// Digital pin double for host tests of pin-reading input devices: a test
+// drives a pin with digitalWrite() and the device reads it back through
+// digitalRead(). Pins idle HIGH, like a pulled-up input; pinMode only
+// records the requested mode so a test can assert on it. Call
+// fake_resetPins() before constructing the device.
+#define FAKE_PIN_COUNT 64
+void fake_resetPins();
+int  fake_pinMode(uint8_t pin);  // last mode passed to pinMode, -1 if never
