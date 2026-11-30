@@ -1,6 +1,6 @@
 {
     "name": "OledMenu",
-    "version": "0.3.3",
+    "version": "0.3.4",
     "description": "Menu system for SSD1306 OLED displays: item types (action, toggle, numeric, string, list, submenu, label), a scrolling navigator with edit modes, and a declarative text-format menu parser.",
     "keywords": ["menu", "oled", "ssd1306", "display", "ui", "lx200"],
     "authors": [
