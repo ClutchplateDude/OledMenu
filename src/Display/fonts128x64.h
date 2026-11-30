@@ -595,6 +595,12 @@ const uint8_t BoardSymbols[] PROGMEM = {
 // h/m/s units, drawn via a letter remap by the caller). Chars 32..61:
 // space, punctuation, digits, colon/semicolon, angle brackets.
 const uint8_t Bitmap7x15[] PROGMEM = {
+    0x07,  // Width: 7
+    0x0F,  // Height: 15
+    0x20,  // First char: 32
+    0x1E,  // Number of chars: 30
+    // Jump Table:
+    0xFF,
     0xFF,
     0x00,
     0x07,  // 32
@@ -986,4 +992,3 @@ const uint8_t Bitmap7x15[] PROGMEM = {
     0x00,
     0x39,  // 61
 };
-
