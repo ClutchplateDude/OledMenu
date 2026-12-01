@@ -7,35 +7,81 @@
 // Long-press threshold constant (750ms)
 #define LONG_PRESS_THRESHOLD_MS 750
 
+// Quadrature transition table indexed by (previous state << 2) | state,
+// state being (CLK << 1) | DT: +1 for a forward step, -1 for backward, 0
+// for no change or an impossible jump (both lines at once). The cycle
+// 11 -> 10 -> 00 -> 01 -> 11 (CLK falls while DT is low) is forward, the
+// convention of the earlier edge-counting decoder. File-static: the
+// header is included from several translation units.
+static const int8_t ROTARY_TRANSITIONS[16] = {
+     0,  1, -1,  0,   // from 00: to 00, 01, 10, 11
+    -1,  0,  0,  1,   // from 01
+     1,  0,  0, -1,   // from 10
+     0, -1,  1,  0};  // from 11
+
 /**
  * Rotary encoder input device
- * 
+ *
  * Provides UP, DOWN, and SELECT button signals with short-press and long-press detection.
- * 
- * USAGE: Call update() every loop iteration, then query button states
- * 
+ *
+ * Decoding: CLK and DT form a 2-bit Gray code and one detent is one full
+ * cycle through its four states. Every poll looks up the transition from
+ * the previously sampled state in ROTARY_TRANSITIONS: +1 for a forward
+ * step, -1 for backward, 0 for no change or an impossible jump (both lines
+ * at once - a transition skipped during a long loop stall). A count is
+ * emitted per four net steps, i.e. per completed detent, so:
+ *   - contact bounce is a step followed by its inverse and cancels out,
+ *   - a bounce on DT cannot flip the direction (DT is never sampled "at
+ *     the moment" CLK moves; both lines carry the state),
+ *   - wiggling the shaft between detents never counts,
+ *   - no time-based debounce is needed, which makes the decoder tolerant
+ *     of slow polling.
+ * Forward (UP) is the direction in which CLK falls while DT is low, the
+ * convention of the earlier edge-counting decoder.
+ *
+ * USAGE: Call realTimeUpdate() every loop iteration, then query button states
+ *
  * Pre-condition: None
  * Post-condition: Button states updated, ready for queries
- * Call frequency: Every main loop iteration (≥100Hz)
+ * Call frequency: Every main loop iteration (≥100Hz), and faster than the
+ *                shaft can move a quarter cycle
  */
 class RotaryEncoder : public InputDevice
 {
   private:
-    static const uint32_t CLOCK_DEBOUNCE_MS  = 2;
     static const uint32_t SWITCH_DEBOUNCE_MS = 20;
 
     uint8_t _clockPin;
     uint8_t _dataPin;
     uint8_t _switchPin;
-    bool _currentClockState;   // committed debounced state (used for edge logic)
-    bool _lastClockState;     // previous committed state (for edge detection)
-    bool _clockDebounceCandidate;   // raw value we're considering
-    uint32_t _clockDebounceStartTime; // when we first saw _clockDebounceCandidate
+
+    uint8_t _pinState;      // last sampled (CLK << 1) | DT
+    int8_t _cycleProgress;  // net forward steps since the last count
+    int _encoderCount;      // completed detents, + forward / - backward
+
     bool _currentSwitchState;  // committed debounced state
     bool _switchDebounceCandidate;
     uint32_t _switchDebounceStartTime;
-    int _encoderCount;
     uint32_t _switchPressStartTime;
+
+    // Samples the two lines and folds the transition into the count.
+    void sampleEncoder()
+    {
+        const uint8_t state = (digitalRead(_clockPin) == HIGH ? 2 : 0)
+                            | (digitalRead(_dataPin) == HIGH ? 1 : 0);
+        _cycleProgress += ROTARY_TRANSITIONS[(_pinState << 2) | state];
+        _pinState = state;
+        if (_cycleProgress >= 4)
+        {
+            _cycleProgress -= 4;
+            _encoderCount++;
+        }
+        else if (_cycleProgress <= -4)
+        {
+            _cycleProgress += 4;
+            _encoderCount--;
+        }
+    }
 
   public:
     RotaryEncoder(uint8_t clockPin, uint8_t dataPin, uint8_t switchPin) : _clockPin(clockPin), _dataPin(dataPin), _switchPin(switchPin)
@@ -43,47 +89,22 @@ class RotaryEncoder : public InputDevice
         pinMode(_clockPin, INPUT_PULLUP);
         pinMode(_dataPin, INPUT_PULLUP);
         pinMode(_switchPin, INPUT_PULLUP);
-        bool initialClock  = digitalRead(_clockPin);
+        _pinState = (digitalRead(_clockPin) == HIGH ? 2 : 0)
+                  | (digitalRead(_dataPin) == HIGH ? 1 : 0);
+        _cycleProgress = 0;
+        _encoderCount = 0;
         bool initialSwitch = digitalRead(_switchPin);
-        _currentClockState = initialClock;
-        _lastClockState    = initialClock;
-        _clockDebounceCandidate = initialClock;
-        _clockDebounceStartTime = millis();
         _currentSwitchState     = initialSwitch;
         _switchDebounceCandidate = initialSwitch;
         _switchDebounceStartTime = millis();
-        _encoderCount = 0;
     }
 
     virtual void realTimeUpdate() override
     {
-        uint32_t now = millis();
-        // Debounce clock: commit only when the new value has been stable for CLOCK_DEBOUNCE_MS
-        bool clockPinState = digitalRead(_clockPin);
-        if (clockPinState == _clockDebounceCandidate)
-        {
-            if ((now - _clockDebounceStartTime >= CLOCK_DEBOUNCE_MS) && (_clockDebounceCandidate != _currentClockState))
-            {
-                _lastClockState     = _currentClockState;
-                _currentClockState  = _clockDebounceCandidate;
-                // Count only on committed high-to-low edge (falling edge of debounced clock)
-                if (_currentClockState == LOW)
-                {
-                    bool currentDataState = digitalRead(_dataPin);
-                    if (currentDataState == LOW)
-                        _encoderCount++;
-                    else
-                        _encoderCount--;
-                }
-            }
-        }
-        else
-        {
-            _clockDebounceCandidate = clockPinState;
-            _clockDebounceStartTime = now;
-        }
+        sampleEncoder();
 
         // Debounce switch: commit only when the new value has been stable for SWITCH_DEBOUNCE_MS
+        uint32_t now = millis();
         bool switchPinState = digitalRead(_switchPin);
         if (switchPinState == _switchDebounceCandidate)
         {
@@ -108,8 +129,8 @@ class RotaryEncoder : public InputDevice
     }
     /**
      * Check if UP button is currently pressed
-     * 
-     * Returns: true if UP button held down, false otherwise
+     *
+     * Returns: true once per detent turned forward, false otherwise
      * Thread safety: Main loop only (not ISR-safe)
      */
     virtual bool isUpPressed() override
@@ -125,7 +146,7 @@ class RotaryEncoder : public InputDevice
     /**
      * Check if DOWN button is currently pressed
      *
-     * Returns: true if DOWN button held down, false otherwise
+     * Returns: true once per detent turned backward, false otherwise
      * Thread safety: Main loop only (not ISR-safe)
      */
     virtual bool isDownPressed() override
