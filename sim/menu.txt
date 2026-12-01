@@ -85,8 +85,15 @@ Menu, 1, "HandController"
     IntegerRanged, 421, "Minutes", 0, 59
     IntegerRanged, 422, "Seconds", 0, 59
     Action, 423, "Store time"       # :SLHH:MM:SS#
-    Integer, 430, "UTC offset"
+    IntegerRanged, 430, "UTC offset", -12, 12
     Action, 431, "Store UTC"        # :SGsHH#
+    IntegerRanged, 440, "Lat degrees", 0, 90
+    IntegerRanged, 441, "Lat minutes", 0, 59
+    Toggle, 442, "Lat south"
+    IntegerRanged, 450, "Lon degrees", 0, 180
+    IntegerRanged, 451, "Lon minutes", 0, 59
+    Toggle, 452, "Lon east"
+    Action, 443, "Store location"   # :St+DD*MM# and :SgsDDD*MM# (east-negative)
   Submenu, 50, "Focus"
     Action, 500, "Focus in"         # :F+#
     Action, 501, "Focus out"        # :F-#
