@@ -41,9 +41,16 @@ public:
 private:
     bool hasSignPart() const { return _partCount > 0 && _parts[0].isSign; }
     long clampPart(uint8_t partIndex, long value) const;
+    void stepActivePart(int direction);
+    void confirmEdit();
 
     Part _parts[MAX_PARTS];
+    Part _partsBeforeEdit[MAX_PARTS];
     uint8_t _partCount;
+    uint8_t _activePart;
+    bool _isEditing;
+    bool _waitForSelectRelease;
+    bool _pendingShortPress;
 };
 
 #endif // MULTIINTEGERMENUITEM_HPP

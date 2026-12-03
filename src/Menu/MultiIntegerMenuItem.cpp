@@ -1,4 +1,5 @@
 #include "MultiIntegerMenuItem.hpp"
+#include "Menu.hpp"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -37,8 +38,13 @@ bool isDigitChar(char c) {
 
 MultiIntegerMenuItem::MultiIntegerMenuItem(uint16_t id, const char* name, const Part* parts, uint8_t count)
     : MenuItem(id, name),
-      _partCount(0) {
+      _partCount(0),
+      _activePart(0),
+      _isEditing(false),
+      _waitForSelectRelease(false),
+      _pendingShortPress(false) {
     memset(_parts, 0, sizeof(_parts));
+    memset(_partsBeforeEdit, 0, sizeof(_partsBeforeEdit));
     if (parts == nullptr || count == 0) {
         return;
     }
@@ -181,8 +187,76 @@ void MultiIntegerMenuItem::getValueString(char* buffer, uint8_t bufferSize) {
     buffer[pos] = '\0';
 }
 
+void MultiIntegerMenuItem::stepActivePart(int direction) {
+    if (_activePart >= _partCount) return;
+    Part& p = _parts[_activePart];
+    if (p.isSign) {
+        p.negative = !p.negative;
+        return;
+    }
+    if (direction > 0) {
+        p.value = (p.value > p.max - p.step) ? p.min : (p.value + p.step);
+    } else {
+        p.value = (p.value < p.min + p.step) ? p.max : (p.value - p.step);
+    }
+}
+
+void MultiIntegerMenuItem::confirmEdit() {
+    _isEditing = false;
+    if (_menu != nullptr) {
+        char payload[32];
+        getValueString(payload, sizeof(payload));
+        _menu->invokeMenuActivity(getId(), payload);
+    }
+}
+
 InputResult MultiIntegerMenuItem::handleInput(InputDevice* input) {
-    (void) input;
+    if (input == nullptr || _partCount == 0) return CONFIRMED;
+
+    if (!_isEditing) {
+        if (input->isSelectPressed()) {
+            _isEditing = true;
+            _activePart = 0;
+            memcpy(_partsBeforeEdit, _parts, sizeof(_parts));
+            _waitForSelectRelease = true;
+            _pendingShortPress = false;
+        }
+        return CONSUMED;
+    }
+
+    if (input->isUpPressed()) {
+        stepActivePart(+1);
+        return CONSUMED;
+    }
+    if (input->isDownPressed()) {
+        stepActivePart(-1);
+        return CONSUMED;
+    }
+
+    if (input->isSelectPressed()) {
+        if (_waitForSelectRelease) {
+            return CONSUMED;  // Still the press that entered edit mode
+        }
+        if (input->getSelectPressDuration() >= LONG_PRESS_THRESHOLD_MS) {
+            // Held long enough: cancel, restoring every part from before editing.
+            _pendingShortPress = false;
+            memcpy(_parts, _partsBeforeEdit, sizeof(_parts));
+            _isEditing = false;
+            return CANCELLED;
+        }
+        _pendingShortPress = true;
+    } else {
+        _waitForSelectRelease = false;
+        if (_pendingShortPress) {
+            _pendingShortPress = false;
+            if (_activePart + 1 < _partCount) {
+                _activePart++;
+                return CONSUMED;
+            }
+            confirmEdit();
+            return CONFIRMED;
+        }
+    }
     return CONSUMED;
 }
 
