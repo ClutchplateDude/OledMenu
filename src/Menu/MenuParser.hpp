@@ -3,6 +3,7 @@
 
 #include <Arduino.h>
 #include "Menu.hpp"
+#include "MultiIntegerMenuItem.hpp"
 
 /**
  * Builder interface for constructing a menu tree from parsed lines.
@@ -36,6 +37,9 @@ public:
 
     /** Add whole-number item with a range: UP/DOWN step the whole value by one, clamped to [min, max]. */
     virtual void addIntegerRanged(uint16_t id, const char* name, long minValue, long maxValue) = 0;
+
+    /** Add 1-4 grouped integer parts with units edited part by part in place. */
+    virtual void addMultiInteger(uint16_t id, const char* name, const MultiIntegerMenuItem::Part* parts, uint8_t count) = 0;
 
     /** Add float numeric item; decimalPlaces default 2. */
     virtual void addFloat(uint16_t id, const char* name, uint8_t decimalPlaces) = 0;
@@ -119,6 +123,7 @@ public:
     void addToggle(uint16_t id, const char* name) override;
     void addInteger(uint16_t id, const char* name) override;
     void addIntegerRanged(uint16_t id, const char* name, long minValue, long maxValue) override;
+    void addMultiInteger(uint16_t id, const char* name, const MultiIntegerMenuItem::Part* parts, uint8_t count) override;
     void addFloat(uint16_t id, const char* name, uint8_t decimalPlaces) override;
     void beginSelect(uint16_t id, const char* name) override;
     void addOption(const char* text) override;

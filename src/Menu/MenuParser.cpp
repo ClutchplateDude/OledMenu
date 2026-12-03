@@ -4,6 +4,7 @@
 #include "BooleanMenuItem.hpp"
 #include "NumericMenuItem.hpp"
 #include "RangedIntegerMenuItem.hpp"
+#include "MultiIntegerMenuItem.hpp"
 #include "StringMenuItem.hpp"
 #include "ListMenuItem.hpp"
 #include "LabelMenuItem.hpp"
@@ -210,6 +211,115 @@ bool MenuParser::parse(const char* def, IMenuBuilder* builder, Error* error) {
             long maxValue = strtol(args, &end, 10);
             if (end == args) return parseFailed(error, lineNo, "syntax error");
             builder->addIntegerRanged(id, nameBuf, minValue, maxValue);
+            prevIndent = lineIndent;
+            continue;
+        }
+
+        if (strncmp(line, "MultiInteger", 12) == 0 && (line[12] == ',' || line[12] == ' ')) {
+            if (inSelect) return parseFailed(error, lineNo, "syntax error");
+            const char* args = line + 12;
+            while (*args == ' ' || *args == ',') args++;
+            char* end = nullptr;
+            long parsedId = strtol(args, &end, 10);
+            if (end == args || parsedId < 0 || parsedId > 65535) return parseFailed(error, lineNo, "syntax error");
+            id = (uint16_t)parsedId;
+            args = end;
+            while (*args == ' ') args++;
+            if (*args != ',') return parseFailed(error, lineNo, "syntax error");
+            args++;
+            while (*args == ' ') args++;
+            if (*args != '"') return parseFailed(error, lineNo, "syntax error");
+            args++;
+            size_t ni = 0;
+            while (*args && *args != '"' && ni < 63) {
+                if (*args == '\\' && *(args + 1) == '"') { args += 2; nameBuf[ni++] = '"'; continue; }
+                nameBuf[ni++] = *args++;
+            }
+            nameBuf[ni] = '\0';
+            if (*args != '"') return parseFailed(error, lineNo, "syntax error");
+            args++;
+
+            MultiIntegerMenuItem::Part parts[MultiIntegerMenuItem::MAX_PARTS];
+            memset(parts, 0, sizeof(parts));
+            uint8_t partCount = 0;
+
+            for (;;) {
+                while (*args == ' ') args++;
+                if (*args == '\0') break;
+                if (*args != ',') return parseFailed(error, lineNo, "syntax error");
+                args++;
+                while (*args == ' ') args++;
+                if (*args == '\0') return parseFailed(error, lineNo, "syntax error");
+                if (partCount >= MultiIntegerMenuItem::MAX_PARTS) return parseFailed(error, lineNo, "syntax error");
+
+                if (static_cast<uint8_t>(args[0]) == 0xC2 && static_cast<uint8_t>(args[1]) == 0xB1) {
+                    if (partCount != 0) return parseFailed(error, lineNo, "syntax error");
+                    args += 2;
+                    if (*args != '\0' && *args != ' ' && *args != ',') return parseFailed(error, lineNo, "syntax error");
+                    parts[partCount].isSign = true;
+                    parts[partCount].step = 1;
+                    partCount++;
+                    continue;
+                }
+
+                long minValue = strtol(args, &end, 10);
+                if (end == args) return parseFailed(error, lineNo, "syntax error");
+                args = end;
+                while (*args == ' ') args++;
+                if (*args != ',') return parseFailed(error, lineNo, "syntax error");
+                args++;
+                while (*args == ' ') args++;
+
+                long maxValue = strtol(args, &end, 10);
+                if (end == args || minValue > maxValue) return parseFailed(error, lineNo, "syntax error");
+                args = end;
+                while (*args == ' ') args++;
+                if (*args != ',') return parseFailed(error, lineNo, "syntax error");
+                args++;
+                while (*args == ' ') args++;
+
+                long stepValue = 1;
+                if (*args != '"') {
+                    stepValue = strtol(args, &end, 10);
+                    if (end == args || stepValue < 1) return parseFailed(error, lineNo, "syntax error");
+                    args = end;
+                    while (*args == ' ') args++;
+                    if (*args != ',') return parseFailed(error, lineNo, "syntax error");
+                    args++;
+                    while (*args == ' ') args++;
+                    if (*args != '"') return parseFailed(error, lineNo, "syntax error");
+                }
+                args++;  // skip opening quote
+
+                char unitBuf[4];
+                size_t ui = 0;
+                while (*args && *args != '"') {
+                    char ch;
+                    if (*args == '\\' && (*(args + 1) == '"' || *(args + 1) == '\\')) {
+                        ch = *(args + 1);
+                        args += 2;
+                    } else {
+                        ch = *args++;
+                    }
+                    if (ch == '|' || ui >= 3) return parseFailed(error, lineNo, "syntax error");
+                    unitBuf[ui++] = ch;
+                }
+                if (*args != '"') return parseFailed(error, lineNo, "syntax error");
+                args++;  // skip closing quote
+                unitBuf[ui] = '\0';
+
+                parts[partCount].isSign = false;
+                parts[partCount].min = minValue;
+                parts[partCount].max = maxValue;
+                parts[partCount].step = stepValue;
+                memcpy(parts[partCount].unit, unitBuf, sizeof(unitBuf));
+                partCount++;
+            }
+
+            if (partCount == 0 || (parts[0].isSign && partCount < 2)) {
+                return parseFailed(error, lineNo, "syntax error");
+            }
+            builder->addMultiInteger(id, nameBuf, parts, partCount);
             prevIndent = lineIndent;
             continue;
         }
@@ -528,6 +638,13 @@ void DefaultMenuBuilder::addIntegerRanged(uint16_t id, const char* name, long mi
     if (_inSelect) { _hadError = true; return; }
     const char* n = copyString(name);
     RangedIntegerMenuItem* item = new RangedIntegerMenuItem(id, n, minValue, maxValue);
+    addItemToCurrent(item);
+}
+
+void DefaultMenuBuilder::addMultiInteger(uint16_t id, const char* name, const MultiIntegerMenuItem::Part* parts, uint8_t count) {
+    if (_inSelect) { _hadError = true; return; }
+    const char* n = copyString(name);
+    MultiIntegerMenuItem* item = new MultiIntegerMenuItem(id, n, parts, count);
     addItemToCurrent(item);
 }
 

@@ -7,6 +7,7 @@
 #include <unity.h>
 
 #include "Menu/MenuParser.hpp"
+#include "Menu/MultiIntegerMenuItem.hpp"
 
 // True when the definition fails to parse; the builder is scoped to the
 // call because its state is undefined after a failure.
@@ -119,6 +120,128 @@ void test_large_menu_parses()
     TEST_ASSERT_EQUAL(2, builder.getRootMenu()->getItemCount());
 }
 
+class RecordingBuilder : public IMenuBuilder
+{
+public:
+    int multiCount = 0;
+    uint16_t multiId = 0;
+    char multiName[64] = {0};
+    uint8_t multiParts = 0;
+    MultiIntegerMenuItem::Part multi[MultiIntegerMenuItem::MAX_PARTS];
+
+    void beginRootMenu(uint16_t, const char*) override {}
+    void endRootMenu() override {}
+    void beginSubmenu(uint16_t, const char*) override {}
+    void endSubmenu() override {}
+    void addAction(uint16_t, const char*) override {}
+    void addToggle(uint16_t, const char*) override {}
+    void addInteger(uint16_t, const char*) override {}
+    void addIntegerRanged(uint16_t, const char*, long, long) override {}
+    void addMultiInteger(uint16_t id, const char* name, const MultiIntegerMenuItem::Part* parts, uint8_t count) override
+    {
+        multiCount++;
+        multiId = id;
+        strncpy(multiName, name ? name : "", sizeof(multiName) - 1);
+        multiName[sizeof(multiName) - 1] = '\0';
+        multiParts = count;
+        for (uint8_t i = 0; i < count && i < MultiIntegerMenuItem::MAX_PARTS; i++)
+        {
+            multi[i] = parts[i];
+        }
+    }
+    void addFloat(uint16_t, const char*, uint8_t) override {}
+    void beginSelect(uint16_t, const char*) override {}
+    void addOption(const char*) override {}
+    void endSelect() override {}
+    void addText(uint16_t, const char*) override {}
+    void addTextUpper(uint16_t, const char*) override {}
+    void addLabel(uint16_t, const char*) override {}
+};
+
+void test_multi_integer_three_parts()
+{
+    const char* def =
+        "Menu, 1, \"Main\"\n"
+        "  MultiInteger, 200, \"RA\", 0, 23, \"h\", 0, 59, \"m\", 0, 59, \"s\"\n";
+    RecordingBuilder b;
+    MenuParser::Error e;
+    TEST_ASSERT_TRUE(MenuParser::parse(def, &b, &e));
+    TEST_ASSERT_EQUAL_INT(1, b.multiCount);
+    TEST_ASSERT_EQUAL_UINT16(200, b.multiId);
+    TEST_ASSERT_EQUAL_STRING("RA", b.multiName);
+    TEST_ASSERT_EQUAL_UINT8(3, b.multiParts);
+    TEST_ASSERT_FALSE(b.multi[0].isSign);
+    TEST_ASSERT_EQUAL_INT(0, b.multi[0].min);
+    TEST_ASSERT_EQUAL_INT(23, b.multi[0].max);
+    TEST_ASSERT_EQUAL_INT(1, b.multi[0].step);
+    TEST_ASSERT_EQUAL_STRING("h", b.multi[0].unit);
+    TEST_ASSERT_EQUAL_STRING("m", b.multi[1].unit);
+    TEST_ASSERT_EQUAL_STRING("s", b.multi[2].unit);
+}
+
+void test_multi_integer_sign_and_step()
+{
+    const char* def =
+        "Menu, 1, \"Main\"\n"
+        "  MultiInteger, 450, \"Lon\", \xC2\xB1, 0, 180, 5, \"\xC2\xB0\", 0, 59, \"'\"\n";
+    RecordingBuilder b;
+    MenuParser::Error e;
+    TEST_ASSERT_TRUE(MenuParser::parse(def, &b, &e));
+    TEST_ASSERT_EQUAL_INT(1, b.multiCount);
+    TEST_ASSERT_EQUAL_UINT16(450, b.multiId);
+    TEST_ASSERT_EQUAL_UINT8(3, b.multiParts);
+    TEST_ASSERT_TRUE(b.multi[0].isSign);
+    TEST_ASSERT_FALSE(b.multi[1].isSign);
+    TEST_ASSERT_EQUAL_INT(0, b.multi[1].min);
+    TEST_ASSERT_EQUAL_INT(180, b.multi[1].max);
+    TEST_ASSERT_EQUAL_INT(5, b.multi[1].step);
+    TEST_ASSERT_EQUAL_STRING("\xC2\xB0", b.multi[1].unit);
+    TEST_ASSERT_EQUAL_STRING("'", b.multi[2].unit);
+}
+
+void test_multi_integer_dec_with_escaped_quote_and_default_builder()
+{
+    const char* def =
+        "Menu, 1, \"Main\"\n"
+        "  MultiInteger, 204, \"DEC\", \xC2\xB1, 0, 90, \"\xC2\xB0\", 0, 59, \"'\", 0, 59, \"\\\"\"\n";
+    DefaultMenuBuilder builder;
+    MenuParser::Error e;
+    TEST_ASSERT_TRUE(MenuParser::parse(def, &builder, &e));
+    TEST_ASSERT_FALSE(builder.hadError());
+    Menu* root = builder.getRootMenu();
+    TEST_ASSERT_NOT_NULL(root);
+    TEST_ASSERT_EQUAL(1, root->getItemCount());
+    MenuItem* item = root->getItem(0);
+    TEST_ASSERT_EQUAL_UINT16(204, item->getId());
+    TEST_ASSERT_EQUAL_STRING("DEC", item->getName());
+    item->setValueString("-76|30|0");
+    char buf[32];
+    item->getValueString(buf, sizeof(buf));
+    TEST_ASSERT_EQUAL_STRING("-76|30|0", buf);
+}
+
+void test_multi_integer_rejections()
+{
+    const char* const cases[] = {
+        "Menu, 1, \"M\"\n  MultiInteger, 1, \"X\", 0, 5, \"h\", \xC2\xB1\n",                         // sign not first
+        "Menu, 1, \"M\"\n  MultiInteger, 1, \"X\", \xC2\xB1\n",                                     // sign alone
+        "Menu, 1, \"M\"\n  MultiInteger, 1, \"X\", 0,1,\"a\", 0,1,\"b\", 0,1,\"c\", 0,1,\"d\", 0,1,\"e\"\n",  // five parts
+        "Menu, 1, \"M\"\n  MultiInteger, 1, \"X\", 0, 5\n",                                         // missing unit
+        "Menu, 1, \"M\"\n  MultiInteger, 1, \"X\", 5, 0, \"h\"\n",                                  // min > max
+        "Menu, 1, \"M\"\n  MultiInteger, 1, \"X\", 0, 5, 0, \"h\"\n",                               // step < 1
+        "Menu, 1, \"M\"\n  MultiInteger, 1, \"X\", 0, 5, \"h|i\"\n",                                // '|' in a unit
+        "Menu, 1, \"M\"\n  MultiInteger, 1, \"X\", 0, 5, \"abcd\"\n",                               // unit > 3 bytes
+        "Menu, 1, \"M\"\n  MultiInteger, 1, \"X\"\n",                                               // zero parts
+    };
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++)
+    {
+        MenuParser::Error error = {99, "stale"};
+        TEST_ASSERT_TRUE_MESSAGE(parseFails(cases[i], &error), cases[i]);
+        TEST_ASSERT_EQUAL_UINT16_MESSAGE(2, error.line, cases[i]);
+        TEST_ASSERT_NOT_NULL(error.reason);
+    }
+}
+
 int main()
 {
     UNITY_BEGIN();
@@ -128,5 +251,9 @@ int main()
     RUN_TEST(test_syntax_error_reports_its_line);
     RUN_TEST(test_overlong_line_still_counts_as_one_line);
     RUN_TEST(test_large_menu_parses);
+    RUN_TEST(test_multi_integer_three_parts);
+    RUN_TEST(test_multi_integer_sign_and_step);
+    RUN_TEST(test_multi_integer_dec_with_escaped_quote_and_default_builder);
+    RUN_TEST(test_multi_integer_rejections);
     return UNITY_END();
 }
