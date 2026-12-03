@@ -1,0 +1,195 @@
+#include "MultiIntegerMenuItem.hpp"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+namespace {
+
+void copyUnit(char dest[4], const char* src) {
+    if (src == nullptr) {
+        dest[0] = '\0';
+        return;
+    }
+    size_t len = 0;
+    while (len < 3 && src[len] != '\0') {
+        dest[len] = src[len];
+        len++;
+    }
+    // If we truncated mid-character in a multi-byte UTF-8 sequence, drop the
+    // trailing incomplete code point. Strings of length <= 3 are kept verbatim
+    // (preserving single-byte extended codes such as 0x80).
+    if (src[len] != '\0' && (static_cast<uint8_t>(src[len]) & 0xC0) == 0x80) {
+        while (len > 0 && (static_cast<uint8_t>(dest[len - 1]) & 0xC0) == 0x80) {
+            len--;
+        }
+        if (len > 0 && (static_cast<uint8_t>(dest[len - 1]) & 0x80) != 0) {
+            len--;
+        }
+    }
+    dest[len] = '\0';
+}
+
+bool isDigitChar(char c) {
+    return c >= '0' && c <= '9';
+}
+
+} // namespace
+
+MultiIntegerMenuItem::MultiIntegerMenuItem(uint16_t id, const char* name, const Part* parts, uint8_t count)
+    : MenuItem(id, name),
+      _partCount(0) {
+    memset(_parts, 0, sizeof(_parts));
+    if (parts == nullptr || count == 0) {
+        return;
+    }
+    if (count > MAX_PARTS) {
+        count = MAX_PARTS;
+    }
+    _partCount = count;
+    for (uint8_t i = 0; i < _partCount; i++) {
+        Part& dst = _parts[i];
+        const Part& src = parts[i];
+        dst.isSign = src.isSign;
+        dst.min = src.min;
+        dst.max = src.max;
+        if (!dst.isSign && dst.min > dst.max) {
+            const long swap = dst.min;
+            dst.min = dst.max;
+            dst.max = swap;
+        }
+        dst.step = (src.step < 1) ? 1 : src.step;
+        copyUnit(dst.unit, src.unit);
+        dst.negative = false;
+        dst.value = dst.isSign ? 0 : clampPart(i, 0);
+    }
+}
+
+long MultiIntegerMenuItem::clampPart(uint8_t partIndex, long value) const {
+    if (partIndex >= _partCount) return 0;
+    const Part& p = _parts[partIndex];
+    if (value < p.min) return p.min;
+    if (value > p.max) return p.max;
+    return value;
+}
+
+long MultiIntegerMenuItem::getPartValue(uint8_t index) const {
+    const uint8_t offset = hasSignPart() ? 1 : 0;
+    const uint8_t partIndex = offset + index;
+    if (partIndex >= _partCount || _parts[partIndex].isSign) {
+        return 0;
+    }
+    return _parts[partIndex].value;
+}
+
+bool MultiIntegerMenuItem::isNegative() const {
+    return hasSignPart() ? _parts[0].negative : false;
+}
+
+void MultiIntegerMenuItem::setValueString(const char* valueStr) {
+    if (valueStr == nullptr || _partCount == 0) return;
+
+    const bool hasSign = hasSignPart();
+    uint8_t partIndex = hasSign ? 1 : 0;
+    bool firstNumeric = true;
+    const char* p = valueStr;
+
+    while (partIndex < _partCount) {
+        const char* sep = strchr(p, '|');
+        const size_t tokLen = (sep != nullptr) ? static_cast<size_t>(sep - p) : strlen(p);
+        if (tokLen == 0) {
+            break;
+        }
+
+        // Copy token to a small stack buffer for clean strtol boundary checking.
+        if (tokLen >= 24) {
+            break;
+        }
+        char tok[24];
+        memcpy(tok, p, tokLen);
+        tok[tokLen] = '\0';
+
+        if (firstNumeric && hasSign) {
+            bool neg = false;
+            const char* numStart = tok;
+            if (tok[0] == '-') {
+                neg = true;
+                numStart = tok + 1;
+            } else if (tok[0] == '+') {
+                numStart = tok + 1;
+            }
+            if (!isDigitChar(numStart[0])) {
+                break;
+            }
+            char* end = nullptr;
+            const long val = strtol(numStart, &end, 10);
+            if (end == numStart || *end != '\0') {
+                break;
+            }
+            _parts[0].negative = neg;
+            _parts[partIndex].value = clampPart(partIndex, val);
+        } else {
+            const char* check = tok;
+            if (check[0] == '-' || check[0] == '+') {
+                check++;
+            }
+            if (!isDigitChar(check[0])) {
+                break;
+            }
+            char* end = nullptr;
+            const long val = strtol(tok, &end, 10);
+            if (end == tok || *end != '\0') {
+                break;
+            }
+            _parts[partIndex].value = clampPart(partIndex, val);
+        }
+
+        firstNumeric = false;
+        partIndex++;
+        if (sep == nullptr) {
+            break;
+        }
+        p = sep + 1;
+    }
+}
+
+void MultiIntegerMenuItem::getValueString(char* buffer, uint8_t bufferSize) {
+    if (buffer == nullptr || bufferSize == 0) return;
+    buffer[0] = '\0';
+
+    const bool hasSign = hasSignPart();
+    uint8_t start = hasSign ? 1 : 0;
+    size_t pos = 0;
+
+    for (uint8_t i = start; i < _partCount; i++) {
+        if (_parts[i].isSign) continue;
+        const bool isFirst = (i == start);
+        int written = 0;
+        if (isFirst && hasSign && _parts[0].negative) {
+            written = snprintf(buffer + pos, bufferSize - pos, "-%ld", _parts[i].value);
+        } else if (isFirst) {
+            written = snprintf(buffer + pos, bufferSize - pos, "%ld", _parts[i].value);
+        } else {
+            written = snprintf(buffer + pos, bufferSize - pos, "|%ld", _parts[i].value);
+        }
+        if (written < 0) break;
+        if (pos + static_cast<size_t>(written) >= bufferSize) {
+            pos = bufferSize - 1;
+            break;
+        }
+        pos += static_cast<size_t>(written);
+    }
+    buffer[pos] = '\0';
+}
+
+InputResult MultiIntegerMenuItem::handleInput(InputDevice* input) {
+    (void) input;
+    return CONSUMED;
+}
+
+void MultiIntegerMenuItem::render(InfoDisplayRender* display, uint8_t x, uint8_t y, bool inverse, int width) {
+    (void) display;
+    (void) x;
+    (void) y;
+    (void) inverse;
+    (void) width;
+}

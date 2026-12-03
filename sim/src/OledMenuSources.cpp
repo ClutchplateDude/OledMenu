@@ -10,6 +10,7 @@
 #include "Menu/BooleanMenuItem.cpp"
 #include "Menu/NumericMenuItem.cpp"
 #include "Menu/RangedIntegerMenuItem.cpp"
+#include "Menu/MultiIntegerMenuItem.cpp"
 #include "Menu/StringMenuItem.cpp"
 #include "Menu/ListMenuItem.cpp"
 #include "Menu/SubmenuItem.cpp"
