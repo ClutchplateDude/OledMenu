@@ -465,6 +465,7 @@ You can define the full menu (including submenus) as a static string in source a
        "  Submenu, 20, \"Settings\"\n"
        "    Action, 10, \"Option A\"\n"
        "    Toggle, 12, \"Motor enable\"\n"
+       "    MultiInteger, 13, \"Time\", 0, 23, \":\", 0, 59, \":\", 0, 59, \"\"\n"
        "    Select, 15, \"Motor mode\"\n"
        "      Option, \"Off\"\n"
        "      Option, \"Fast\"\n"
@@ -491,7 +492,7 @@ You can define the full menu (including submenus) as a static string in source a
 
 ### Keywords (see menu-format.md)
 
-Menu, Submenu, Action, Toggle, Integer, Float, Select, Option, Text, TextUpper, Label. Indentation defines parent-child; first line is usually `Menu, id, "title"`.
+Menu, Submenu, Action, Toggle, Integer, IntegerRanged, MultiInteger, Float, Select, Option, Text, TextUpper, Label. Indentation defines parent-child; first line is usually `Menu, id, "title"`.
 
 ---
 

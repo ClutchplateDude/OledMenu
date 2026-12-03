@@ -53,13 +53,8 @@ Menu, 1, "HandController"
       Action, 122, "Yes"    # :hP#
     Action, 103, "Unpark"   # :hU#
     Submenu, 20, "Target"
-      IntegerRanged, 200, "RA hours", 0, 23
-      IntegerRanged, 201, "RA minutes", 0, 59
-      IntegerRanged, 202, "RA seconds", 0, 59
-      Toggle, 203, "DEC negative"
-      IntegerRanged, 204, "DEC degrees", 0, 89
-      IntegerRanged, 205, "DEC minutes", 0, 59
-      IntegerRanged, 206, "DEC seconds", 0, 59
+      MultiInteger, 200, "RA", 0, 23, "h", 0, 59, "m", 0, 59, "s"
+      MultiInteger, 204, "DEC", ±, 0, 90, "°", 0, 59, "'", 0, 59, "\""
       Action, 207, "Slew"   # :Sr#/:Sd#/:MS# from the edited values
   Submenu, 30, "Align"
     Submenu, 310, "Autohome RA?"     # needs HSAH
@@ -74,25 +69,16 @@ Menu, 1, "HandController"
     Action, 350, "ALT +1 arcmin"    # :MAL+1.0#, needs ALT
     Action, 351, "ALT -1 arcmin"    # :MAL-1.0#
   Submenu, 40, "Setup"
-    IntegerRanged, 402, "HA hours", 0, 23
-    IntegerRanged, 403, "HA minutes", 0, 59
+    MultiInteger, 402, "HA", 0, 23, "h", 0, 59, "m"
     Action, 404, "Store & track"    # :SHHH:MM# then :MT1#
-    IntegerRanged, 410, "Month", 1, 12
-    IntegerRanged, 411, "Day", 1, 31
-    IntegerRanged, 412, "Year", 0, 99
+    MultiInteger, 410, "Date", 1, 12, "/", 1, 31, "/", 0, 99, ""
     Action, 413, "Store date"       # :SCMM/DD/YY#
-    IntegerRanged, 420, "Hours", 0, 23
-    IntegerRanged, 421, "Minutes", 0, 59
-    IntegerRanged, 422, "Seconds", 0, 59
+    MultiInteger, 420, "Time", 0, 23, ":", 0, 59, ":", 0, 59, ""
     Action, 423, "Store time"       # :SLHH:MM:SS#
     IntegerRanged, 430, "UTC offset", -12, 12
     Action, 431, "Store UTC"        # :SGsHH#
-    IntegerRanged, 440, "Lat degrees", 0, 90
-    IntegerRanged, 441, "Lat minutes", 0, 59
-    Toggle, 442, "Lat south"
-    IntegerRanged, 450, "Lon degrees", 0, 180
-    IntegerRanged, 451, "Lon minutes", 0, 59
-    Toggle, 452, "Lon east"
+    MultiInteger, 440, "Lat", ±, 0, 90, "°", 0, 59, "'"
+    MultiInteger, 450, "Lon", ±, 0, 180, "°", 0, 59, "'"
     Action, 443, "Store location"   # :St+DD*MM# and :SgsDDD*MM# (east-negative)
   Submenu, 50, "Focus"
     Action, 500, "Focus in"         # :F+#

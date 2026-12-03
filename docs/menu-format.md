@@ -25,6 +25,7 @@
 | `Toggle`  | BooleanMenuItem    | `id`, `"name"`          | Toggles ON/OFF; callback with "id\|ON" or "id\|OFF". |
 | `Integer` | NumericMenuItem   | `id`, `"name"`          | Signed 16-bit; callback with "id\|&lt;number&gt;". |
 | `IntegerRanged` | RangedIntegerMenuItem | `id`, `"name"`, `min`, `max` | Whole number; UP/DOWN step the value by one, wrapping around at the limits (signed). Callback "id\|&lt;number&gt;" |
+| `MultiInteger` | MultiIntegerMenuItem | `id`, `"name"`, `part` (1–4) | 1–4 grouped integers with unit suffixes edited part by part in place (optional leading `±` sign part). Callback `"id\|p1\|p2..."` (sign merged into first number, e.g. `"-76\|30\|0"`). |
 | `Float`   | NumericMenuItem   | `id`, `"name"`          | Float; default decimal places (e.g. 2). Callback "id\|&lt;number&gt;". |
 | `Select`  | ListMenuItem      | `id`, `"name"`          | Followed by indented `Option` lines. Callback "id\|&lt;option text&gt;". |
 | `Option`  | (list option)      | `"text"`                | Only under `Select`; no id. Order defines index. |
@@ -41,7 +42,7 @@ menu_def     := line (newline line)*
 line         := indent type_keyword args
 indent       := space*           ; indent level (in characters) determines the parent
 type_keyword := "Menu" | "Submenu" | "Action" | "Toggle" | "Integer" | "IntegerRanged"
-             | "Float" | "Select" | "Option" | "Text" | "TextUpper" | "Label"
+             | "MultiInteger" | "Float" | "Select" | "Option" | "Text" | "TextUpper" | "Label"
 args         := type_specific   ; see below
 
 ; Type-specific arguments (comma-separated, optional trailing comma)
@@ -51,6 +52,10 @@ args         := type_specific   ; see below
 ; Toggle:  id , quoted_string
 ; Integer: id , quoted_string
 ; IntegerRanged: id , quoted_string , min , max
+; MultiInteger:  id , quoted_string , part (',' part){0,3}
+;   part := "±"                              ; optional sign part, first only, followed by a numeric part
+;         | min , max , quoted_string        ; step defaults to 1; unit <= 3 bytes, no '|'
+;         | min , max , step , quoted_string ; step >= 1, min <= max
 ; Float:   id , quoted_string
 ; Select:  id , quoted_string   (Option lines follow, indented)
 ; Option:  quoted_string
@@ -75,6 +80,8 @@ Menu, 1, "Main Menu"
     Toggle, 5, "Motor enable"
     Integer, 6, "Motor speed"
     IntegerRanged, 24, "Hours", 0, 23
+    MultiInteger, 25, "RA", 0, 23, "h", 0, 59, "m", 0, 59, "s"
+    MultiInteger, 26, "DEC", ±, 0, 90, "°", 0, 59, "'", 0, 59, "\""
     Float, 7, "Threshold"
     Select, 8, "Motor mode"
       Option, "Off"

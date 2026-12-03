@@ -10,10 +10,12 @@ implementation.
 ## What's inside
 
 - **`src/Menu/`** — the menu core:
-  - `MenuItem` (abstract) with eight item types: `ActionMenuItem`,
+  - `MenuItem` (abstract) with nine item types: `ActionMenuItem`,
     `BooleanMenuItem`, `NumericMenuItem` (int16/float, digit-by-digit edit),
     `RangedIntegerMenuItem` (whole number, UP/DOWN step by one with
     wrap-around at a min/max given in the menu file as `IntegerRanged`),
+    `MultiIntegerMenuItem` (1–4 grouped integers with unit suffixes and
+    optional leading `±` sign, edited part by part in place; `MultiInteger`),
     `StringMenuItem`, `ListMenuItem`, `SubmenuItem`, `LabelMenuItem`.
   - `Menu` — one level of the hierarchy; a single root callback receives
     `"id|value"` payloads for all activity.
