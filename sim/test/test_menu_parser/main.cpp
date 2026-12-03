@@ -78,10 +78,10 @@ void test_syntax_error_reports_its_line()
 
 void test_overlong_line_still_counts_as_one_line()
 {
-    // The reader takes at most 95 characters per chunk, so a longer line
-    // arrives as two; it is still one line of the file.
+    // The reader takes at most MAX_LINE_LEN - 1 characters per chunk, so a
+    // longer line arrives as two; it is still one line of the file.
     String longComment = "# ";
-    while (longComment.length() < 120)
+    while (longComment.length() < 200)
     {
         longComment += 'a';
     }
@@ -232,6 +232,7 @@ void test_multi_integer_rejections()
         "Menu, 1, \"M\"\n  MultiInteger, 1, \"X\", 0, 5, \"h|i\"\n",                                // '|' in a unit
         "Menu, 1, \"M\"\n  MultiInteger, 1, \"X\", 0, 5, \"abcd\"\n",                               // unit > 3 bytes
         "Menu, 1, \"M\"\n  MultiInteger, 1, \"X\"\n",                                               // zero parts
+        "Menu, 1, \"M\"\n  MultiInteger, 1, \"X\",\n",                                              // trailing comma, zero parts
     };
     for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++)
     {
@@ -240,6 +241,39 @@ void test_multi_integer_rejections()
         TEST_ASSERT_EQUAL_UINT16_MESSAGE(2, error.line, cases[i]);
         TEST_ASSERT_NOT_NULL(error.reason);
     }
+}
+
+void test_multi_integer_allows_inline_comment_and_trailing_comma()
+{
+    const char* def =
+        "Menu, 1, \"Main\"\n"
+        "  MultiInteger, 200, \"RA\", 0, 23, \"h\", 0, 59, \"m\", 0, 59, \"s\"  # :Sr#\n"
+        "  MultiInteger, 201, \"Date\", 1, 12, \"/\", 1, 31, \"/\", 0, 99, \"\",\n"
+        "  MultiInteger, 202, \"HA\", 0, 23, \"h\", 0, 59, \"m\",  # :SH#\n";
+    RecordingBuilder b;
+    MenuParser::Error e;
+    TEST_ASSERT_TRUE(MenuParser::parse(def, &b, &e));
+    TEST_ASSERT_EQUAL_INT(3, b.multiCount);
+    TEST_ASSERT_EQUAL_UINT16(202, b.multiId);
+    TEST_ASSERT_EQUAL_UINT8(2, b.multiParts);
+}
+
+void test_multi_integer_long_line_parses()
+{
+    // Over 95 bytes: indented 4-part MultiInteger with steps, wide ranges, and an inline comment.
+    const char* def =
+        "Menu, 1, \"Main\"\n"
+        "  Submenu, 10, \"Setup\"\n"
+        "    MultiInteger, 450, \"Coordinates\", \xC2\xB1, 0, 999999, 10, \"\xC2\xB0\", 0, 59, 5, \"'\", 0, 59, 1, \"\\\"\"  # wide line\n";
+    RecordingBuilder b;
+    MenuParser::Error e;
+    TEST_ASSERT_TRUE(MenuParser::parse(def, &b, &e));
+    TEST_ASSERT_EQUAL_INT(1, b.multiCount);
+    TEST_ASSERT_EQUAL_UINT16(450, b.multiId);
+    TEST_ASSERT_EQUAL_UINT8(4, b.multiParts);
+    TEST_ASSERT_EQUAL_INT(999999, b.multi[1].max);
+    TEST_ASSERT_EQUAL_INT(10, b.multi[1].step);
+    TEST_ASSERT_EQUAL_STRING("\"", b.multi[3].unit);
 }
 
 int main()
@@ -255,5 +289,7 @@ int main()
     RUN_TEST(test_multi_integer_sign_and_step);
     RUN_TEST(test_multi_integer_dec_with_escaped_quote_and_default_builder);
     RUN_TEST(test_multi_integer_rejections);
+    RUN_TEST(test_multi_integer_allows_inline_comment_and_trailing_comma);
+    RUN_TEST(test_multi_integer_long_line_parses);
     return UNITY_END();
 }

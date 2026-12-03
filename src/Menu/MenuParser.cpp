@@ -13,7 +13,7 @@
 #include <string.h>
 #include <ctype.h>
 
-#define MAX_LINE_LEN 96
+#define MAX_LINE_LEN 160
 
 /* ----- MenuParser ----- */
 
@@ -245,11 +245,14 @@ bool MenuParser::parse(const char* def, IMenuBuilder* builder, Error* error) {
 
             for (;;) {
                 while (*args == ' ') args++;
-                if (*args == '\0') break;
+                if (*args == '\0' || *args == '#') break;
                 if (*args != ',') return parseFailed(error, lineNo, "syntax error");
                 args++;
                 while (*args == ' ') args++;
-                if (*args == '\0') return parseFailed(error, lineNo, "syntax error");
+                if (*args == '\0' || *args == '#') {
+                    if (partCount > 0) break;  // optional trailing comma after parts
+                    return parseFailed(error, lineNo, "syntax error");
+                }
                 if (partCount >= MultiIntegerMenuItem::MAX_PARTS) return parseFailed(error, lineNo, "syntax error");
 
                 if (static_cast<uint8_t>(args[0]) == 0xC2 && static_cast<uint8_t>(args[1]) == 0xB1) {
