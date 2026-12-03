@@ -33,6 +33,7 @@ public:
     InputResult handleInput(InputDevice* input) override;
     void getValueString(char* buffer, uint8_t bufferSize) override;
     void setValueString(const char* valueStr) override;
+    void getDisplayString(char* buffer, size_t bufferSize) const;
 
     uint8_t getPartCount() const { return _partCount; }
     long getPartValue(uint8_t index) const;
@@ -41,6 +42,7 @@ public:
 private:
     bool hasSignPart() const { return _partCount > 0 && _parts[0].isSign; }
     long clampPart(uint8_t partIndex, long value) const;
+    void formatPartValue(uint8_t partIndex, char* buffer, size_t bufferSize) const;
     void stepActivePart(int direction);
     void confirmEdit();
 

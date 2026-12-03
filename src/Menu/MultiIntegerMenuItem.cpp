@@ -1,5 +1,7 @@
 #include "MultiIntegerMenuItem.hpp"
+#include "../Display/InfoDisplayRender.hpp"
 #include "Menu.hpp"
+#include "RowLayout.hpp"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -32,6 +34,18 @@ void copyUnit(char dest[4], const char* src) {
 
 bool isDigitChar(char c) {
     return c >= '0' && c <= '9';
+}
+
+int digitWidth(long maxValue) {
+    unsigned long v = (maxValue < 0)
+        ? (static_cast<unsigned long>(-(maxValue + 1)) + 1UL)
+        : static_cast<unsigned long>(maxValue);
+    int digits = 1;
+    while (v >= 10UL) {
+        v /= 10UL;
+        digits++;
+    }
+    return digits;
 }
 
 } // namespace
@@ -260,10 +274,114 @@ InputResult MultiIntegerMenuItem::handleInput(InputDevice* input) {
     return CONSUMED;
 }
 
+void MultiIntegerMenuItem::formatPartValue(uint8_t partIndex, char* buffer, size_t bufferSize) const {
+    if (buffer == nullptr || bufferSize == 0) return;
+    if (partIndex >= _partCount) {
+        buffer[0] = '\0';
+        return;
+    }
+    const Part& p = _parts[partIndex];
+    if (p.isSign) {
+        snprintf(buffer, bufferSize, "%c", p.negative ? '-' : '+');
+        return;
+    }
+    snprintf(buffer, bufferSize, "%0*ld", digitWidth(p.max), p.value);
+}
+
+void MultiIntegerMenuItem::getDisplayString(char* buffer, size_t bufferSize) const {
+    if (buffer == nullptr || bufferSize == 0) return;
+    buffer[0] = '\0';
+    size_t pos = 0;
+    for (uint8_t i = 0; i < _partCount; i++) {
+        char partBuf[20];
+        formatPartValue(i, partBuf, sizeof(partBuf));
+        const int written = snprintf(buffer + pos, bufferSize - pos, "%s%s",
+                                     partBuf, _parts[i].isSign ? "" : _parts[i].unit);
+        if (written < 0) break;
+        if (pos + static_cast<size_t>(written) >= bufferSize) {
+            pos = bufferSize - 1;
+            break;
+        }
+        pos += static_cast<size_t>(written);
+    }
+    buffer[pos] = '\0';
+}
+
 void MultiIntegerMenuItem::render(InfoDisplayRender* display, uint8_t x, uint8_t y, bool inverse, int width) {
-    (void) display;
-    (void) x;
-    (void) y;
-    (void) inverse;
-    (void) width;
+    if (display == nullptr) return;
+    const uint8_t rowHeight = 9;
+    const int valueRight = rowValueRight(x, width);
+
+    char value[48];
+    getDisplayString(value, sizeof(value));
+    int valueX = rightAlignedStart(display, valueRight, value);
+    if (valueX < x + 1) {
+        valueX = x + 1;
+    }
+
+    // The name, with '>' marking edit mode. Shortened at its end if it would
+    // run into the value (one blank column is kept between them).
+    char label[68];
+    snprintf(label, sizeof(label), "%s%s", _isEditing ? ">" : "", name);
+    const int labelMaxWidth = valueX - 6 - (x + 1);
+    int labelLen = static_cast<int>(strlen(label));
+    while (labelLen > 0 && static_cast<int>(display->getStringWidth(label)) > labelMaxWidth) {
+        label[--labelLen] = '\0';
+    }
+
+    if (inverse) {
+        display->getDisplayDevice()->setColor(WHITE);
+        display->getDisplayDevice()->fillRect(x, y, width, rowHeight);
+        display->getDisplayDevice()->setColor(INVERSE);
+        display->drawString(x + 1, y + 1, label);
+        display->drawString(valueX, y + 1, value);
+        display->getDisplayDevice()->setColor(WHITE);
+    } else {
+        display->drawString(x + 1, y + 1, label);
+        display->drawString(valueX, y + 1, value);
+    }
+
+    if (_isEditing && _activePart < _partCount) {
+        char prefix[48];
+        prefix[0] = '\0';
+        size_t pos = 0;
+        for (uint8_t i = 0; i < _activePart; i++) {
+            char partBuf[20];
+            formatPartValue(i, partBuf, sizeof(partBuf));
+            const int written = snprintf(prefix + pos, sizeof(prefix) - pos, "%s%s",
+                                         partBuf, _parts[i].isSign ? "" : _parts[i].unit);
+            if (written < 0) break;
+            if (pos + static_cast<size_t>(written) >= sizeof(prefix)) {
+                pos = sizeof(prefix) - 1;
+                break;
+            }
+            pos += static_cast<size_t>(written);
+        }
+        prefix[pos] = '\0';
+
+        char partText[20];
+        formatPartValue(_activePart, partText, sizeof(partText));
+
+        const int glyphX = valueX + static_cast<int>(display->getStringWidth(prefix));
+        const int partW = static_cast<int>(display->getStringWidth(partText));
+        if (glyphX >= 0 && glyphX < 128 && partW > 0) {
+            const int boxX = (glyphX > 0) ? (glyphX - 1) : 0;
+            const int boxW = partW + 1;
+
+            if (inverse) {
+                // Highlighted row (white bar): dark box with white text on active part.
+                display->getDisplayDevice()->setColor(BLACK);
+                display->getDisplayDevice()->fillRect(boxX, y, boxW, rowHeight);
+                display->getDisplayDevice()->setColor(WHITE);
+                display->drawString(glyphX, y + 1, partText);
+            } else {
+                // Normal row (black background): white box with black text on active part.
+                display->getDisplayDevice()->setColor(WHITE);
+                display->getDisplayDevice()->fillRect(boxX, y, boxW, rowHeight);
+                display->getDisplayDevice()->setColor(BLACK);
+                display->drawString(glyphX, y + 1, partText);
+                display->getDisplayDevice()->setColor(WHITE);
+            }
+        }
+    }
 }

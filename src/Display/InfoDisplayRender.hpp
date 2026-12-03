@@ -5,6 +5,46 @@
 #include "fonts128x64.h"
 #include "Icons.hpp"
 
+// Decodes UTF-8 degree sign (0xC2 0xB0) and raw code 128 (0x80) to glyph 128
+// in Bitmap5x7, while keeping standard ASCII and Latin-1 sequences intact.
+inline uint8_t oledMenuDecodeFontChar(uint8_t ch, uint8_t& lastChar)
+{
+    if (ch < 128)
+    {
+        lastChar = 0;
+        return ch;
+    }
+    const uint8_t prev = lastChar;
+    lastChar = ch;
+    if (prev == 0xC2 && ch == 0xB0)
+    {
+        lastChar = 0;
+        return 0x80;
+    }
+    if (prev == 0 && ch == 0x80)
+    {
+        lastChar = 0;
+        return 0x80;
+    }
+    if (prev == 0xC2)
+    {
+        lastChar = 0;
+        return ch;
+    }
+    if (prev == 0xC3)
+    {
+        lastChar = 0;
+        return static_cast<uint8_t>(ch | 0xC0);
+    }
+    return 0;
+}
+
+inline char oledMenuFontTableLookup(const uint8_t ch)
+{
+    static uint8_t lastChar = 0;
+    return static_cast<char>(oledMenuDecodeFontChar(ch, lastChar));
+}
+
 // Drawing surface for the menu system: a thin, menu-facing wrapper around an
 // OLEDDisplay (esp8266-oled-ssd1306 driver). The menu (MenuItem::render /
 // MenuNavigator::render) only ever calls the primitives below, so
@@ -26,6 +66,7 @@ class InfoDisplayRender
     {
         currentFont = (uint8_t*)font;
         _display->setFont(currentFont);
+        _display->setFontTableLookupFunction(oledMenuFontTableLookup);
     };
 
     const uint8_t* getCurrentFont()
@@ -36,6 +77,7 @@ class InfoDisplayRender
     virtual void init()
     {
         _display->init();
+        _display->setFontTableLookupFunction(oledMenuFontTableLookup);
         _display->clear();
         _display->displayOn();
     };
@@ -113,6 +155,8 @@ class InfoDisplayRender
     void drawStringInverse(uint8_t x, uint8_t y, const char* text, int width)
     {
         uint8_t height = 9; // Bitmap5x7 font height
+        setCurrentFont(Bitmap5x7);
+        _display->setTextAlignment(TEXT_ALIGN_LEFT);
 
         // Draw white background rectangle
         _display->setColor(WHITE);
@@ -158,7 +202,34 @@ class InfoDisplayRender
     uint16_t getStringWidth(const char* text)
     {
         setCurrentFont(Bitmap5x7);
-        return _display->getStringWidth(text);
+        if (text == nullptr || currentFont == nullptr)
+        {
+            return 0;
+        }
+        const uint8_t firstChar = pgm_read_byte(currentFont + 2);
+        const uint8_t numChars  = pgm_read_byte(currentFont + 3);
+        uint16_t stringWidth = 0;
+        uint16_t maxWidth = 0;
+        uint8_t lastChar = 0;
+        for (const uint8_t* p = reinterpret_cast<const uint8_t*>(text); *p != 0; ++p)
+        {
+            const uint8_t code = oledMenuDecodeFontChar(*p, lastChar);
+            if (code == 0)
+            {
+                continue;
+            }
+            if (code == '\n')
+            {
+                if (stringWidth > maxWidth) maxWidth = stringWidth;
+                stringWidth = 0;
+                continue;
+            }
+            if (code >= firstChar && static_cast<uint16_t>(code - firstChar) < numChars)
+            {
+                stringWidth += pgm_read_byte(currentFont + 4 + (code - firstChar) * 4 + 3);
+            }
+        }
+        return (stringWidth > maxWidth) ? stringWidth : maxWidth;
     }
 
     /**

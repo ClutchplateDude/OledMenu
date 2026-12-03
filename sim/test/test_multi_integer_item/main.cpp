@@ -4,7 +4,9 @@
 #include <string.h>
 #include <unity.h>
 #include "Menu/Menu.hpp"
+#include "Menu/MenuNavigator.hpp"
 #include "Menu/MultiIntegerMenuItem.hpp"
+#include "SimDisplay.hpp"
 
 void setUp() {}
 void tearDown() {}
@@ -235,6 +237,121 @@ void test_entering_press_held_long_does_nothing()
     TEST_ASSERT_EQUAL_STRING("", g_payload);
 }
 
+void test_display_string_pads_and_adds_units()
+{
+    MultiIntegerMenuItem ra(200, "RA", RA_PARTS, 3);
+    ra.setValueString("9|5|7");
+    char buf[32];
+    ra.getDisplayString(buf, sizeof(buf));
+    TEST_ASSERT_EQUAL_STRING("09h05m07s", buf);
+
+    MultiIntegerMenuItem dec(204, "DEC", DEC_PARTS, 4);
+    dec.setValueString("-76|3|0");
+    dec.getDisplayString(buf, sizeof(buf));
+    TEST_ASSERT_EQUAL_STRING("-76\xC2\xB0" "03'00\"", buf);
+    dec.setValueString("76|3|0");
+    dec.getDisplayString(buf, sizeof(buf));
+    TEST_ASSERT_EQUAL_STRING("+76\xC2\xB0" "03'00\"", buf);
+
+    // Review Focus #5: 6-digit part next to a 1-digit part.
+    static const MultiIntegerMenuItem::Part WIDE[2] = {
+        {false, 0, 999999, 1, " ", false, 0},
+        {false, 0, 9, 1, "x", false, 0}};
+    MultiIntegerMenuItem wide(300, "Wide", WIDE, 2);
+    wide.setValueString("42|7");
+    wide.getDisplayString(buf, sizeof(buf));
+    TEST_ASSERT_EQUAL_STRING("000042 7x", buf);
+}
+
+static uint8_t g_lastFrame[128 * 64 / 8];
+static void captureFrame(const uint8_t* buffer, uint16_t width, uint16_t height)
+{
+    (void) width;
+    (void) height;
+    memcpy(g_lastFrame, buffer, sizeof(g_lastFrame));
+}
+
+static bool framePixel(int x, int y)
+{
+    if (x < 0 || x >= 128 || y < 0 || y >= 64) return false;
+    return (g_lastFrame[x + (y / 8) * 128] & (1 << (y & 7))) != 0;
+}
+
+void test_render_draws_row_degree_glyph_and_active_part_highlight()
+{
+    SimOLED oled(captureFrame);
+    SimDisplay display(&oled);
+    display.init();
+
+    // Both UTF-8 degree and raw code 128 measure to the glyph's 5 px advance.
+    TEST_ASSERT_EQUAL_UINT16(5, display.getStringWidth("\xC2\xB0"));
+    TEST_ASSERT_EQUAL_UINT16(5, display.getStringWidth("\x80"));
+
+    MultiIntegerMenuItem dec(204, "DEC", DEC_PARTS, 4);
+    dec.setValueString("-76|3|0");
+
+    // Non-editing render (normal and inverse row)
+    display.clear();
+    dec.render(&display, 1, 10, false, 126);
+    display.display();
+    bool anyLit = false;
+    for (int x = 1; x < 127; x++) {
+        for (int y = 10; y < 19; y++) {
+            if (framePixel(x, y)) anyLit = true;
+        }
+    }
+    TEST_ASSERT_TRUE(anyLit);
+
+    // Verify the degree glyph itself draws lit pixels on a standalone drawString.
+    display.clear();
+    display.drawString(0, 0, "\xC2\xB0");
+    display.display();
+    bool degLit = false;
+    for (int x = 0; x < 5; x++) {
+        for (int y = 0; y < 7; y++) {
+            if (framePixel(x, y)) degLit = true;
+        }
+    }
+    TEST_ASSERT_TRUE(degLit);
+
+    // Navigator-level edit cycle: enter, advance through parts, confirm.
+    MultiIntegerMenuItem ra(200, "RA", RA_PARTS, 3);
+    MenuItem* items[] = { &ra };
+    Menu menu(items, 1, nullptr, "Target");
+    menu.setOnMenuActivity(capture);
+    g_payload[0] = '\0';
+
+    FakeInput in;
+    MenuNavigator nav(&menu, &in, &display);
+    nav.setActive(true);
+
+    // Enter edit mode on part 0 (hours)
+    in.press(); nav.update();
+    in.release(); nav.update();
+    TEST_ASSERT_TRUE(nav.isEditing());
+
+    display.clear();
+    nav.render();
+    display.display();
+    uint8_t framePart0[sizeof(g_lastFrame)];
+    memcpy(framePart0, g_lastFrame, sizeof(framePart0));
+
+    // Advance to part 1 (minutes): active highlight box must move.
+    in.press(); nav.update();
+    in.release(); nav.update();
+    display.clear();
+    nav.render();
+    display.display();
+    TEST_ASSERT_TRUE(memcmp(framePart0, g_lastFrame, sizeof(framePart0)) != 0);
+
+    // Advance to part 2 and confirm.
+    in.up = 3; nav.update(); nav.update(); nav.update();
+    in.press(); nav.update(); in.release(); nav.update();  // -> seconds
+    in.press(); nav.update(); in.release(); nav.update();  // confirm
+    TEST_ASSERT_FALSE(nav.isEditing());
+    TEST_ASSERT_EQUAL_STRING("200|0|3|0", g_payload);
+}
+
 int main()
 {
     UNITY_BEGIN();
@@ -246,5 +363,7 @@ int main()
     RUN_TEST(test_sign_part_toggles_and_step_applies);
     RUN_TEST(test_long_press_cancels_and_restores);
     RUN_TEST(test_entering_press_held_long_does_nothing);
+    RUN_TEST(test_display_string_pads_and_adds_units);
+    RUN_TEST(test_render_draws_row_degree_glyph_and_active_part_highlight);
     return UNITY_END();
 }
